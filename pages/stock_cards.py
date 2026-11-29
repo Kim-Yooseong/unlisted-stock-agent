@@ -1,11 +1,54 @@
-from utils import coming_soon
+"""
+종목 카드 - 주목 비상장 기업 14곳 (data/stocks.csv)
+각 카드에서 'DART 공시 브리핑 보기'를 누르면 실제 DART 공시를 확인할 수 있습니다.
+"""
+import streamlit as st
 
-coming_soon(
-    "종목 카드", "🗂️",
-    [
-        "주목 비상장 기업 10~15개의 카드 (섹터별·투자단계별 필터)",
-        "기업 개요, 주요 투자 VC, IPO 진행 단계",
-        "통일주권 여부와 거래 가능한 플랫폼",
-        "보호예수·유상증자·CB 등 리스크 요약과 출처",
-    ],
-)
+from utils import PLATFORMS, load_csv, show_disclaimer
+
+st.title("🗂️ 종목 카드")
+st.caption("최근 상장 절차를 밟거나 투자 유치·장외 거래로 주목받는 비상장 기업이에요. "
+           "뉴스를 바탕으로 정리했고, 카드마다 출처와 확인일을 적었어요. 투자 추천이 아닙니다.")
+
+stocks = load_csv("stocks.csv").fillna("")
+PLATFORM_URL = {p["name"]: p["url"] for p in PLATFORMS}
+GROUP_ICON = {"상장 절차 진행": "🚀", "상장 준비(Pre-IPO)": "🌱", "장외 거래 인기": "🔥"}
+
+# ----- 필터 -----
+f1, f2 = st.columns([3, 2])
+group = f1.segmented_control("구분", ["전체"] + list(GROUP_ICON), default="전체") or "전체"
+sector = f2.selectbox("섹터", ["전체"] + sorted(stocks["섹터"].unique()))
+view = stocks
+if group != "전체":
+    view = view[view["그룹"] == group]
+if sector != "전체":
+    view = view[view["섹터"] == sector]
+st.caption(f"{len(view)}개 기업")
+
+
+def platform_text(value: str) -> str:
+    if not value:
+        return "등록 여부 확인 필요 · 비통일주권이면 일반인 거래가 어려울 수 있어요"
+    links = [f"[{name.strip()} ↗]({PLATFORM_URL.get(name.strip(), '#')})" for name in value.split(",")]
+    return " · ".join(links)
+
+
+# ----- 카드 (한 줄에 2개) -----
+rows = [view.iloc[i:i + 2] for i in range(0, len(view), 2)]
+for pair in rows:
+    cols = st.columns(2)
+    for col, (_, s) in zip(cols, pair.iterrows()):
+        with col.container(border=True):
+            st.markdown(f"#### {s['기업']}")
+            st.markdown(f"`{GROUP_ICON.get(s['그룹'], '')} {s['그룹']}` `{s['섹터']}` `{s['단계']}`")
+            st.markdown(f"**{s['한줄소개']}**")
+            st.markdown(f"📌 {s['최근이슈']}")
+            st.markdown(f"🏦 거래 플랫폼: {platform_text(s['거래플랫폼'])}")
+            st.caption(f"출처: [{s['출처명']}]({s['출처URL']}) · 확인일 {s['확인일']}")
+            if st.button("🔎 DART 공시 브리핑 보기", key=f"dart_{s['기업']}", use_container_width=True):
+                st.session_state["pending_company"] = s["DART검색어"]
+                st.switch_page("pages/dart_briefing.py")
+
+st.info("💡 비상장 기업 중 **통일주권**을 발행한 곳만 증권사 계좌로 사고팔 수 있어요. "
+        "거래 플랫폼이 비어 있는 기업은 각 플랫폼에서 직접 검색해 등록 여부를 확인해 주세요.")
+show_disclaimer()

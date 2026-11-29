@@ -1,14 +1,56 @@
 """
-IPO 일정 (예시 데이터, 이후 DART OpenAPI로 교체)
+IPO 일정
+1) DART: 최근 증권신고서(지분증권) 제출 기업 (실제 API)
+2) 상장 예비심사 청구·상장 준비 기업 (data/stocks.csv, 언론 보도 기준)
 """
+import pandas as pd
 import streamlit as st
 
-from utils import load_csv, sample_badge, show_disclaimer
+import dart
+from utils import cached_recent_offerings, get_secret, load_csv, show_disclaimer
 
 st.title("📅 IPO 일정")
 st.caption("상장 예비심사 청구 → 승인 → 증권신고서 제출 → 공모주 청약 → 상장 순서로 진행돼요.")
 
-st.dataframe(load_csv("sample_ipo.csv"), hide_index=True, use_container_width=True)
-sample_badge()
+# ----- 1) DART 증권신고서 -----
+st.subheader("🚀 최근 증권신고서(지분증권) 제출 기업")
+st.caption("증권신고서는 공모(청약) 직전에 내는 서류예요. 신규 상장 공모와 상장사 유상증자가 함께 포함돼요.")
+api_key = get_secret("DART_API_KEY")
+days = st.radio("기간", [30, 60, 90], horizontal=True, format_func=lambda d: f"최근 {d}일")
+if not api_key:
+    st.warning("DART API 키가 설정되지 않아 조회할 수 없어요.")
+else:
+    try:
+        offerings = cached_recent_offerings(api_key, days)
+    except dart.DartError as e:
+        offerings = []
+        st.error(str(e))
+    if offerings:
+        table = pd.DataFrame([{
+            "제출일": dart.fmt_date(d.get("rcept_dt", "")),
+            "기업": d.get("corp_name", ""),
+            "구분": dart.CORP_CLS.get(d.get("corp_cls", ""), ""),
+            "보고서": d.get("report_nm", "").strip(),
+            "원문": dart.VIEWER_URL.format(rcept_no=d.get("rcept_no", "")),
+        } for d in offerings])
+        only_new = st.toggle("비상장(신규 상장 준비) 기업만 보기", value=False)
+        if only_new:
+            table = table[table["구분"] == dart.CORP_CLS["E"]]
+        st.dataframe(table, hide_index=True, use_container_width=True,
+                     column_config={"원문": st.column_config.LinkColumn("원문", display_text="DART ↗")})
+        st.caption(f"출처: 금융감독원 전자공시시스템(DART) · {len(table)}건")
+    else:
+        st.info("이 기간에 제출된 증권신고서(지분증권)가 없어요.")
+
+# ----- 2) 예비심사 청구·상장 준비 기업 -----
+st.subheader("📝 상장 예비심사 청구 · 상장 준비 기업")
+stocks = load_csv("stocks.csv").fillna("")
+pipeline = stocks[stocks["그룹"].isin(["상장 절차 진행", "상장 준비(Pre-IPO)"])]
+st.dataframe(
+    pipeline[["기업", "섹터", "단계", "최근이슈", "출처URL"]],
+    hide_index=True, use_container_width=True,
+    column_config={"출처URL": st.column_config.LinkColumn("출처", display_text="기사 ↗")},
+)
+st.caption("언론 보도 기준(확인일 2026-11-29)이며, 일정은 회사 사정에 따라 바뀔 수 있어요.")
 
 show_disclaimer()

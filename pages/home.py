@@ -70,12 +70,12 @@ with left:
                 st.markdown(f"**{dart.fmt_date(d.get('rcept_dt', ''))}** · [{d.get('corp_name', '')}]({url}) — {market}")
             st.caption(f"출처: DART · 총 {len(offerings)}건")
         else:
-            st.markdown("#### 📅 다가오는 IPO 일정")
-            ipo = load_csv("sample_ipo.csv").head(4)
-            for _, row in ipo.iterrows():
-                st.markdown(f"**{row['날짜']}** · {row['기업']} — {row['단계']}")
-            sample_badge()
-        st.page_link("pages/ipo.py", label="전체 일정 보기 →")
+            st.markdown("#### 🚀 상장 예비심사 청구 기업")
+            ipo = load_csv("stocks.csv")
+            for _, row in ipo[ipo["그룹"] == "상장 절차 진행"].head(4).iterrows():
+                st.markdown(f"**{row['기업']}** · {row['섹터']} — {row['단계']}")
+            st.caption("출처: 언론 보도 · 확인일 2026-11-29")
+        st.page_link("pages/ipo.py", label="IPO 일정 전체 보기 →")
 
 with right:
     with st.container(border=True):
@@ -93,12 +93,14 @@ with right:
             sample_badge()
             st.page_link("pages/market.py", label="시장 현황 보기 →")
         else:
-            st.markdown("#### 🗂️ 이번 주 주목 종목")
-            stocks = load_csv("sample_stocks.csv").head(4)
-            for _, row in stocks.iterrows():
-                st.markdown(f"**{row['기업']}** · {row['섹터']} · {row['투자단계']}")
-            sample_badge()
-            st.page_link("pages/stock_cards.py", label="종목 카드 보기 →")
+            st.markdown("#### 🗂️ 주목 종목")
+            stocks = load_csv("stocks.csv")
+            # 세 구분에서 골고루 보여줌 (구분별 앞쪽 기업)
+            picks = stocks.groupby("그룹", sort=False).head(2).head(5)
+            for _, row in picks.iterrows():
+                st.markdown(f"**{row['기업']}** · {row['섹터']} · {row['단계']}")
+            st.caption(f"총 {len(stocks)}개 기업 · 언론 보도 기준 · 투자 추천이 아닙니다.")
+            st.page_link("pages/stock_cards.py", label="종목 카드 14개 보기 →")
 
 # ⑤ 최신 비상장 뉴스 (네이버 뉴스 검색 API 연결 예정, 받은 그대로 표시)
 with st.container(border=True):
