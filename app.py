@@ -14,6 +14,7 @@ st.set_page_config(
 # 상단 메뉴에 보일 페이지 목록 (순서대로 표시됨)
 pages = [
     st.Page("pages/home.py", title="홈", icon="🏠", default=True),
+    st.Page("pages/dart_briefing.py", title="공시 브리핑", icon="🔎"),
     st.Page("pages/ai_briefing.py", title="AI 브리핑", icon="💬"),
     st.Page("pages/stock_cards.py", title="종목 카드", icon="🗂️"),
     st.Page("pages/market.py", title="시장 현황", icon="📊"),

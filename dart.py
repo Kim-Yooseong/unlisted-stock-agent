@@ -1,0 +1,277 @@
+"""
+DART(금융감독원 전자공시) OpenAPI 연결 모듈
+
+흐름: 기업명 입력 → 고유번호(corp_code) 찾기 → 기업개황 + 최근 공시 조회 → 핵심 공시 브리핑
+- 고유번호 목록: https://opendart.fss.or.kr/api/corpCode.xml (ZIP 안의 CORPCODE.xml)
+- 기업개황:     https://opendart.fss.or.kr/api/company.json
+- 공시검색:     https://opendart.fss.or.kr/api/list.json
+
+이 파일은 화면(Streamlit)과 분리되어 있어서 테스트하기 쉽습니다.
+브리핑 문장은 AI가 지어내지 않고, DART가 돌려준 공시 제목과 날짜만으로 만듭니다(환각 방지).
+"""
+from __future__ import annotations
+
+import io
+import xml.etree.ElementTree as ET
+import zipfile
+from datetime import date, timedelta
+
+import pandas as pd
+import requests
+
+BASE_URL = "https://opendart.fss.or.kr/api"
+VIEWER_URL = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo={rcept_no}"
+TIMEOUT = 20
+
+# DART 응답 상태 코드 → 이해하기 쉬운 안내
+STATUS_MESSAGES = {
+    "010": "등록되지 않은 인증키예요. DART API 키를 다시 확인해 주세요.",
+    "011": "사용할 수 없는 인증키예요. OpenDART에서 키 상태를 확인해 주세요.",
+    "012": "접근할 수 없는 IP예요.",
+    "013": "조회된 데이터가 없어요.",
+    "014": "파일이 존재하지 않아요.",
+    "020": "오늘 요청 한도를 넘었어요. 내일 다시 시도해 주세요.",
+    "021": "한 번에 조회할 수 있는 회사 수를 넘었어요.",
+    "100": "요청 값이 올바르지 않아요.",
+    "101": "부적절한 접근이에요.",
+    "800": "DART 시스템 점검 중이에요. 잠시 후 다시 시도해 주세요.",
+    "900": "DART에서 알 수 없는 오류가 났어요.",
+    "901": "인증키 사용 기간이 끝났어요. OpenDART에서 키를 다시 발급해 주세요.",
+}
+
+# 법인구분(corp_cls) 코드
+CORP_CLS = {"Y": "유가증권시장 상장", "K": "코스닥 상장", "N": "코넥스 상장", "E": "비상장(기타법인)"}
+
+# 핵심 공시 분류 규칙: (분류 이름, 아이콘, 공시 제목에 들어가는 단어들, 투자자가 확인할 점)
+CATEGORIES = [
+    ("상장·공모 준비", "🚀",
+     ["증권신고서(지분증권)", "투자설명서", "증권발행실적보고서", "상장", "공모"],
+     "상장(IPO)이나 공모를 준비하고 있다는 신호예요. 청약 일정과 공모가 산정 근거를 확인해 보세요."),
+    ("자금조달·지분 희석", "💧",
+     ["유상증자", "전환사채", "신주인수권부사채", "교환사채", "주식관련사채", "제3자배정"],
+     "새 주식이 늘어나면 기존 주주 지분이 희석될 수 있어요. 발행 규모와 전환가격을 확인해 보세요."),
+    ("최대주주·지분 변동", "👥",
+     ["최대주주", "주식등의대량보유", "임원ㆍ주요주주", "임원·주요주주", "소유주식"],
+     "지배구조나 주요 주주의 지분이 바뀌었어요. 누가 사고팔았는지 확인해 보세요."),
+    ("위험 신호", "🚨",
+     ["소송", "횡령", "배임", "부도", "영업정지", "회생", "파산", "거래정지", "상장폐지", "감사의견"],
+     "회사 경영에 큰 영향을 줄 수 있는 공시예요. 원문을 꼭 확인해 보세요."),
+    ("합병·분할·영업양수도", "🔀",
+     ["합병", "분할", "영업양수", "영업양도", "자산양수", "자산양도", "주식교환", "주식이전"],
+     "회사 구조가 바뀌는 공시예요. 주식 가치와 교환 비율에 영향을 줄 수 있어요."),
+    ("정기·감사 보고", "📄",
+     ["사업보고서", "반기보고서", "분기보고서", "감사보고서", "연결감사보고서"],
+     "회사의 실적과 재무 상태를 확인할 수 있는 보고서예요."),
+]
+OTHER = ("기타 공시", "📌", [], "")
+
+
+class DartError(Exception):
+    """DART 조회 중 생긴 문제를 화면에 알려주기 위한 오류"""
+
+
+# ---------------------------------------------------------------------------
+# 1. 고유번호(corp_code) 목록
+# ---------------------------------------------------------------------------
+def parse_corp_code_zip(content: bytes) -> pd.DataFrame:
+    """corpCode.xml 응답(ZIP)을 표로 바꿉니다."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            xml_name = next(n for n in zf.namelist() if n.upper().endswith(".XML"))
+            root = ET.fromstring(zf.read(xml_name))
+    except (zipfile.BadZipFile, StopIteration):
+        # 키가 잘못되면 ZIP 대신 오류 메시지(XML/JSON)가 옵니다.
+        raise DartError(_status_from_text(content) or "기업 목록을 받지 못했어요. API 키를 확인해 주세요.")
+
+    rows = []
+    for item in root.iter("list"):
+        rows.append({
+            "corp_code": (item.findtext("corp_code") or "").strip(),
+            "corp_name": (item.findtext("corp_name") or "").strip(),
+            "stock_code": (item.findtext("stock_code") or "").strip(),
+            "modify_date": (item.findtext("modify_date") or "").strip(),
+        })
+    return pd.DataFrame(rows, columns=["corp_code", "corp_name", "stock_code", "modify_date"])
+
+
+def download_corp_codes(api_key: str) -> pd.DataFrame:
+    """DART에 등록된 전체 회사의 고유번호 목록을 내려받습니다. (하루 한 번이면 충분)"""
+    resp = _get("corpCode.xml", api_key)
+    return parse_corp_code_zip(resp.content)
+
+
+def search_companies(corp_df: pd.DataFrame, query: str, limit: int = 20) -> pd.DataFrame:
+    """회사 이름으로 찾습니다. 이름이 정확히 같은 회사를 맨 위에 보여줍니다."""
+    q = _normalize(query)
+    if not q or corp_df.empty:
+        return corp_df.head(0)
+    names = corp_df["corp_name"].map(_normalize)
+    hits = corp_df[names.str.contains(q, regex=False)].copy()
+    if hits.empty:
+        return hits
+    hits["_exact"] = hits["corp_name"].map(_normalize) == q
+    hits["_len"] = hits["corp_name"].str.len()
+    hits = hits.sort_values(["_exact", "_len"], ascending=[False, True])
+    return hits.drop(columns=["_exact", "_len"]).head(limit).reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------------
+# 2. 기업개황 / 공시 목록
+# ---------------------------------------------------------------------------
+def get_company_info(api_key: str, corp_code: str) -> dict:
+    """대표자, 업종, 설립일, 홈페이지 등 기업 기본 정보"""
+    return _get_json("company.json", api_key, corp_code=corp_code)
+
+
+def get_disclosures(api_key: str, corp_code: str, days: int = 365, max_pages: int = 3) -> list[dict]:
+    """최근 N일 동안의 공시 목록 (최신순, 최대 300건)"""
+    end = date.today()
+    params = {
+        "corp_code": corp_code,
+        "bgn_de": (end - timedelta(days=days)).strftime("%Y%m%d"),
+        "end_de": end.strftime("%Y%m%d"),
+        "page_count": 100,
+    }
+    return _get_list_pages(api_key, params, max_pages)
+
+
+def get_recent_offerings(api_key: str, days: int = 30) -> list[dict]:
+    """최근 N일 동안 시장 전체에서 제출된 '증권신고서(지분증권)' (공모주 청약·유상증자 준비 기업)"""
+    end = date.today()
+    params = {
+        "bgn_de": (end - timedelta(days=days)).strftime("%Y%m%d"),
+        "end_de": end.strftime("%Y%m%d"),
+        "pblntf_ty": "C",  # 발행공시
+        "page_count": 100,
+    }
+    items = _get_list_pages(api_key, params, max_pages=3)
+    return [d for d in items if "증권신고서(지분증권)" in d.get("report_nm", "")]
+
+
+# ---------------------------------------------------------------------------
+# 3. 분류와 브리핑
+# ---------------------------------------------------------------------------
+def classify(report_nm: str) -> tuple[str, str, str]:
+    """공시 제목을 보고 분류합니다. (분류 이름, 아이콘, 확인할 점)"""
+    title = report_nm.replace(" ", "")
+    # '상장폐지'처럼 여러 분류에 걸리는 제목은 위험 신호를 먼저 확인합니다.
+    priority = sorted(CATEGORIES, key=lambda c: c[0] != "위험 신호")
+    for name, icon, keywords, note in priority:
+        if any(k.replace(" ", "") in title for k in keywords):
+            return name, icon, note
+    return OTHER[0], OTHER[1], OTHER[3]
+
+
+def build_briefing(company: dict, disclosures: list[dict], days: int = 365) -> dict:
+    """
+    기업개황과 공시 목록으로 브리핑을 만듭니다.
+    돌려주는 값:
+      headline  - 한 줄 요약
+      points    - 핵심 포인트 문장 목록
+      groups    - {분류 이름: [공시, ...]} (최신순)
+      counts    - {분류 이름: 건수}
+    """
+    name = company.get("corp_name") or (disclosures[0].get("corp_name") if disclosures else "이 기업")
+    market = CORP_CLS.get(company.get("corp_cls", ""), "구분 정보 없음")
+
+    groups: dict[str, list[dict]] = {}
+    for d in sorted(disclosures, key=lambda x: x.get("rcept_dt", ""), reverse=True):
+        cat, icon, note = classify(d.get("report_nm", ""))
+        item = dict(d)
+        item.update({
+            "category": cat,
+            "icon": icon,
+            "date": fmt_date(d.get("rcept_dt", "")),
+            "url": VIEWER_URL.format(rcept_no=d.get("rcept_no", "")),
+        })
+        groups.setdefault(cat, []).append(item)
+
+    order = [c[0] for c in CATEGORIES] + [OTHER[0]]
+    groups = {k: groups[k] for k in order if k in groups}
+    counts = {k: len(v) for k, v in groups.items()}
+    total = sum(counts.values())
+
+    period = f"최근 {days // 365}년" if days % 365 == 0 else f"최근 {days}일"
+    headline = f"{name} ({market}) · {period} DART 공시 {total}건"
+
+    points: list[str] = []
+    if total == 0:
+        points.append(f"{period} 동안 DART에 제출된 공시가 없어요. 공시 의무가 적은 소규모 비상장 기업일 수 있어요.")
+    else:
+        for cat_name, icon, _keywords, note in CATEGORIES:
+            items = groups.get(cat_name)
+            if not items or cat_name == "정기·감사 보고":
+                continue
+            latest = items[0]
+            points.append(
+                f"{icon} **{cat_name}** 공시 {len(items)}건 · 가장 최근: "
+                f"{latest['report_nm'].strip()} ({latest['date']}). {note}"
+            )
+        audits = [d for d in groups.get("정기·감사 보고", []) if "감사보고서" in d.get("report_nm", "")]
+        if audits:
+            points.append(f"📄 가장 최근 감사보고서는 {audits[0]['date']}에 제출됐어요. 재무 상태는 원문에서 확인할 수 있어요.")
+        elif "정기·감사 보고" in groups:
+            latest = groups["정기·감사 보고"][0]
+            points.append(f"📄 가장 최근 정기보고서: {latest['report_nm'].strip()} ({latest['date']}).")
+        else:
+            points.append(f"📄 {period} 동안 감사보고서·정기보고서 공시가 없어요. 재무 정보를 확인하기 어려운 점에 주의하세요.")
+        if not any(c in groups for c in ("상장·공모 준비", "자금조달·지분 희석", "최대주주·지분 변동", "위험 신호", "합병·분할·영업양수도")):
+            points.insert(0, "✅ 상장 준비, 지분 희석, 위험 신호로 분류되는 공시는 없었어요.")
+
+    return {"headline": headline, "points": points, "groups": groups, "counts": counts, "total": total}
+
+
+def fmt_date(yyyymmdd: str) -> str:
+    """20261129 → 2026.11.29"""
+    s = (yyyymmdd or "").strip()
+    return f"{s[:4]}.{s[4:6]}.{s[6:8]}" if len(s) == 8 else s
+
+
+# ---------------------------------------------------------------------------
+# 내부 도우미
+# ---------------------------------------------------------------------------
+def _get(path: str, api_key: str, **params) -> requests.Response:
+    if not api_key:
+        raise DartError("DART API 키가 설정되지 않았어요.")
+    try:
+        resp = requests.get(f"{BASE_URL}/{path}", params={"crtfc_key": api_key, **params}, timeout=TIMEOUT)
+        resp.raise_for_status()
+    except requests.RequestException:
+        raise DartError("DART 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.")
+    return resp
+
+
+def _get_json(path: str, api_key: str, **params) -> dict:
+    data = _get(path, api_key, **params).json()
+    status = data.get("status", "")
+    if status == "013":
+        return {}
+    if status != "000":
+        raise DartError(STATUS_MESSAGES.get(status, data.get("message", "DART 조회 중 문제가 생겼어요.")))
+    return data
+
+
+def _get_list_pages(api_key: str, params: dict, max_pages: int) -> list[dict]:
+    items: list[dict] = []
+    for page in range(1, max_pages + 1):
+        data = _get_json("list.json", api_key, page_no=page, **params)
+        items.extend(data.get("list", []))
+        if not data or page >= int(data.get("total_page", 1) or 1):
+            break
+    return items
+
+
+def _status_from_text(content: bytes) -> str:
+    text = content.decode("utf-8", errors="ignore")
+    for code, msg in STATUS_MESSAGES.items():
+        if f">{code}<" in text or f'"{code}"' in text:
+            return msg
+    return ""
+
+
+def _normalize(name: str) -> str:
+    """'(주)', '주식회사', 공백을 빼고 비교합니다."""
+    s = (name or "").strip()
+    for token in ("주식회사", "(주)", "㈜", " "):
+        s = s.replace(token, "")
+    return s.lower()

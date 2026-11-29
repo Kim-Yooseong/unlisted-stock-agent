@@ -1,27 +1,33 @@
 """
 홈 (첫 화면)
-① 검색창 ② 플랫폼 바로가기 ③ IPO 일정 ④ 주목 종목 / 거래 TOP 5
+① 공시 브리핑 검색창 (DART 실제 연동) ② 플랫폼 바로가기
+③ 최근 증권신고서 제출 기업 (DART 실제 연동) ④ 주목 종목 / 거래 TOP 5
 ⑤ 최신 비상장 뉴스 ⑥ 사기 주의 배너 + 면책 문구
 """
 import streamlit as st
 
-from utils import PLATFORMS, load_csv, sample_badge, show_disclaimer
+import dart
+from utils import (PLATFORMS, cached_recent_offerings, get_secret, load_csv,
+                   sample_badge, show_disclaimer)
+
+DART_KEY = get_secret("DART_API_KEY")
 
 st.title("📈 비상장 주식투자 도움 에이전트")
 st.caption("출처가 확실한 자료로 비상장 기업 정보를 브리핑해 드립니다.")
 
-# ① 검색창 → 질문을 AI 브리핑 페이지로 넘김
+# ① 검색창 → 기업명을 공시 브리핑 페이지로 넘김 (DART 실제 조회)
 with st.form("search_form", border=False):
     col_input, col_btn = st.columns([5, 1], vertical_alignment="bottom")
-    question = col_input.text_input(
-        "궁금한 비상장 종목이나 질문",
-        placeholder="요즘 주목받는 AI 비상장 기업 알려줘",
+    company_name = col_input.text_input(
+        "기업 이름",
+        placeholder="기업 이름을 입력하면 DART 공시를 브리핑해 드려요 (예: 컬리)",
         label_visibility="collapsed",
     )
-    submitted = col_btn.form_submit_button("AI에게 묻기", use_container_width=True)
-if submitted and question.strip():
-    st.session_state["pending_question"] = question.strip()
-    st.switch_page("pages/ai_briefing.py")
+    submitted = col_btn.form_submit_button("공시 브리핑", use_container_width=True)
+st.caption("🟢 DART 실시간 연동" if DART_KEY else "⚪ DART API 키를 설정하면 실제 공시가 조회돼요")
+if submitted and company_name.strip():
+    st.session_state["pending_company"] = company_name.strip()
+    st.switch_page("pages/dart_briefing.py")
 
 # ② 거래·정보 플랫폼 바로가기 (카드 전체가 링크)
 st.subheader("거래·정보 플랫폼 바로가기")
@@ -49,11 +55,26 @@ left, right = st.columns(2)
 
 with left:
     with st.container(border=True):
-        st.markdown("#### 📅 다가오는 IPO 일정")
-        ipo = load_csv("sample_ipo.csv").head(4)
-        for _, row in ipo.iterrows():
-            st.markdown(f"**{row['날짜']}** · {row['기업']} — {row['단계']}")
-        sample_badge()
+        offerings = []
+        if DART_KEY:
+            try:
+                offerings = cached_recent_offerings(DART_KEY, 30)
+            except dart.DartError:
+                offerings = []
+        if offerings:
+            st.markdown("#### 🚀 최근 증권신고서(지분증권) 제출")
+            st.caption("공모주 청약이나 유상증자를 준비하는 기업이에요. (최근 30일, DART)")
+            for d in offerings[:4]:
+                market = dart.CORP_CLS.get(d.get("corp_cls", ""), "")
+                url = dart.VIEWER_URL.format(rcept_no=d.get("rcept_no", ""))
+                st.markdown(f"**{dart.fmt_date(d.get('rcept_dt', ''))}** · [{d.get('corp_name', '')}]({url}) — {market}")
+            st.caption(f"출처: DART · 총 {len(offerings)}건")
+        else:
+            st.markdown("#### 📅 다가오는 IPO 일정")
+            ipo = load_csv("sample_ipo.csv").head(4)
+            for _, row in ipo.iterrows():
+                st.markdown(f"**{row['날짜']}** · {row['기업']} — {row['단계']}")
+            sample_badge()
         st.page_link("pages/ipo.py", label="전체 일정 보기 →")
 
 with right:

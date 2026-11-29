@@ -1,10 +1,13 @@
 """
 여러 페이지에서 같이 쓰는 기능 모음
 """
+import os
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+
+import dart
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -52,6 +55,40 @@ DISCLAIMER = (
     "본 서비스의 정보는 투자 판단을 위한 참고 자료이며, 특정 종목의 매수·매도를 권유하지 않습니다. "
     "비상장주식은 원금 손실 위험이 크며, 투자에 대한 책임은 투자자 본인에게 있습니다."
 )
+
+
+def get_secret(name: str) -> str:
+    """
+    API 키 읽기. 순서: Streamlit Secrets → 환경변수
+    - 배포: Streamlit Community Cloud의 App settings → Secrets 에 입력
+    - 내 컴퓨터: .streamlit/secrets.toml 파일에 입력 (GitHub에는 올라가지 않음)
+    """
+    try:
+        value = st.secrets.get(name, "")
+    except Exception:
+        value = ""
+    return value or os.environ.get(name, "")
+
+
+# ----- DART 조회 결과 저장(캐시): 같은 요청을 반복하지 않아 빠르고 요청 한도도 아낌 -----
+@st.cache_data(ttl=60 * 60 * 24, show_spinner="DART 기업 목록을 불러오는 중이에요 (처음 한 번만 오래 걸려요)...")
+def cached_corp_codes(api_key: str) -> pd.DataFrame:
+    return dart.download_corp_codes(api_key)
+
+
+@st.cache_data(ttl=60 * 60, show_spinner=False)
+def cached_company_info(api_key: str, corp_code: str) -> dict:
+    return dart.get_company_info(api_key, corp_code)
+
+
+@st.cache_data(ttl=60 * 60, show_spinner=False)
+def cached_disclosures(api_key: str, corp_code: str, days: int) -> list[dict]:
+    return dart.get_disclosures(api_key, corp_code, days)
+
+
+@st.cache_data(ttl=60 * 60 * 3, show_spinner=False)
+def cached_recent_offerings(api_key: str, days: int) -> list[dict]:
+    return dart.get_recent_offerings(api_key, days)
 
 
 @st.cache_data
