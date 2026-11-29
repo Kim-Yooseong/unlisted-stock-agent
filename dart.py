@@ -49,7 +49,7 @@ CATEGORIES = [
      "상장(IPO)이나 공모를 준비하고 있다는 신호예요. 청약 일정과 공모가 산정 근거를 확인해 보세요."),
     ("자금조달·지분 희석", "💧",
      ["유상증자", "전환사채", "신주인수권부사채", "교환사채", "주식관련사채", "제3자배정"],
-     "새 주식이 늘어나면 기존 주주 지분이 희석될 수 있어요. 발행 규모와 전환가격을 확인해 보세요."),
+     "새 주식이 늘어나면 기존 주주 지분이 희석될 수 있어요. 발행 규모와 발행가격(사채는 전환가격)을 확인해 보세요."),
     ("최대주주·지분 변동", "👥",
      ["최대주주", "주식등의대량보유", "임원ㆍ주요주주", "임원·주요주주", "소유주식"],
      "지배구조나 주요 주주의 지분이 바뀌었어요. 누가 사고팔았는지 확인해 보세요."),
@@ -192,7 +192,7 @@ def build_briefing(company: dict, disclosures: list[dict], days: int = 365) -> d
     total = sum(counts.values())
 
     period = f"최근 {days // 365}년" if days % 365 == 0 else f"최근 {days}일"
-    headline = f"{name} ({market}) · {period} DART 공시 {total}건"
+    headline = f"{name} · {market} · {period} DART 공시 {total}건"
 
     points: list[str] = []
     if total == 0:
@@ -212,7 +212,7 @@ def build_briefing(company: dict, disclosures: list[dict], days: int = 365) -> d
             points.append(f"📄 가장 최근 감사보고서는 {audits[0]['date']}에 제출됐어요. 재무 상태는 원문에서 확인할 수 있어요.")
         elif "정기·감사 보고" in groups:
             latest = groups["정기·감사 보고"][0]
-            points.append(f"📄 가장 최근 정기보고서: {latest['report_nm'].strip()} ({latest['date']}).")
+            points.append(f"📄 가장 최근 정기보고서는 {latest['date']}에 제출된 {latest['report_nm'].strip()}예요. 실적과 재무 상태는 원문에서 확인할 수 있어요.")
         else:
             points.append(f"📄 {period} 동안 감사보고서·정기보고서 공시가 없어요. 재무 정보를 확인하기 어려운 점에 주의하세요.")
         if not any(c in groups for c in ("상장·공모 준비", "자금조달·지분 희석", "최대주주·지분 변동", "위험 신호", "합병·분할·영업양수도")):

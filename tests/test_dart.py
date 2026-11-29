@@ -106,13 +106,19 @@ def test_full_briefing_loop(fake_dart):
     assert len(disclosures) == 4  # 두 페이지를 모두 가져옴
 
     b = dart.build_briefing(company, disclosures, days=365)
-    assert b["headline"] == "예시테크 (비상장(기타법인)) · 최근 1년 DART 공시 4건"
+    assert b["headline"] == "예시테크 · 비상장(기타법인) · 최근 1년 DART 공시 4건"
     assert b["counts"] == {"상장·공모 준비": 1, "자금조달·지분 희석": 1, "최대주주·지분 변동": 1, "정기·감사 보고": 1}
     text = "\n".join(b["points"])
     assert "증권신고서(지분증권) (2026.11.20)" in text
     assert "전환사채권발행결정" in text
     assert "감사보고서는 2026.04.01" in text
     assert b["groups"]["상장·공모 준비"][0]["url"].endswith("rcpNo=20261120000001")
+
+
+def test_regular_report_sentence():
+    d = [{"report_nm": "분기보고서 (2026.09)", "rcept_dt": "20261110", "rcept_no": "1"}]
+    b = dart.build_briefing({"corp_name": "주식회사 컬리", "corp_cls": "E"}, d)
+    assert "2026.11.10에 제출된 분기보고서 (2026.09)예요" in b["points"][-1]
 
 
 def test_no_disclosures(fake_dart):
