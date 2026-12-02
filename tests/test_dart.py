@@ -48,15 +48,23 @@ DISCLOSURES_PAGE2 = [
 
 
 class FakeResponse:
-    def __init__(self, content=b"", data=None):
+    def __init__(self, content=b"", data=None, status_code=200):
         self.content = content
         self._data = data
+        self.status_code = status_code
 
     def raise_for_status(self):
         pass
 
     def json(self):
         return self._data
+
+
+@pytest.fixture(autouse=True)
+def isolate(monkeypatch, tmp_path):
+    """테스트마다 백업 파일 위치를 따로 쓰고, 재시도 대기 시간을 없앱니다."""
+    monkeypatch.setattr(dart, "BACKUP_FILE", tmp_path / "corp.pkl")
+    monkeypatch.setattr(dart.time, "sleep", lambda s: None)
 
 
 @pytest.fixture
@@ -154,3 +162,33 @@ def test_recent_offerings_filter(fake_dart):
 ])
 def test_classify(title, expected):
     assert dart.classify(title)[0] == expected
+
+
+def test_retry_then_success(monkeypatch):
+    """처음 두 번은 시간 초과, 세 번째에 성공 → 정상 결과"""
+    tries = []
+
+    def flaky(url, params=None, timeout=None):
+        tries.append(timeout)
+        if len(tries) < 3:
+            raise dart.requests.Timeout()
+        return FakeResponse(content=make_corp_zip(COMPANIES))
+
+    monkeypatch.setattr(dart.requests, "get", flaky)
+    assert len(dart.download_corp_codes("KEY")) == 3
+    assert tries == [90, 90, 90]  # 기업 목록은 90초까지 기다림
+
+
+def test_error_message_explains_cause(monkeypatch):
+    monkeypatch.setattr(dart.requests, "get", lambda *a, **k: FakeResponse(status_code=503))
+    with pytest.raises(dart.DartError, match="오류 코드 503") as e:
+        dart.get_disclosures("KEY", "00000001")
+    assert "3번 시도" in str(e.value) and "list.json" in str(e.value)
+
+
+def test_backup_used_when_download_fails(fake_dart, monkeypatch):
+    assert len(dart.download_corp_codes("KEY")) == 3      # 성공 → 백업 저장
+    def down(*a, **k):
+        raise dart.requests.ConnectionError()
+    monkeypatch.setattr(dart.requests, "get", down)
+    assert len(dart.download_corp_codes("KEY")) == 3      # 실패 → 백업본 사용

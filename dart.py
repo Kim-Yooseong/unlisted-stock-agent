@@ -12,7 +12,11 @@ DART(금융감독원 전자공시) OpenAPI 연결 모듈
 from __future__ import annotations
 
 import io
+import pickle
+import tempfile
+import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 import zipfile
 from datetime import date, timedelta
 
@@ -94,10 +98,27 @@ def parse_corp_code_zip(content: bytes) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["corp_code", "corp_name", "stock_code", "modify_date"])
 
 
+BACKUP_FILE = Path(tempfile.gettempdir()) / "dart_corp_codes.pkl"
+
+
 def download_corp_codes(api_key: str) -> pd.DataFrame:
-    """DART에 등록된 전체 회사의 고유번호 목록을 내려받습니다. (하루 한 번이면 충분)"""
-    resp = _get("corpCode.xml", api_key)
-    return parse_corp_code_zip(resp.content)
+    """
+    DART에 등록된 전체 회사의 고유번호 목록을 내려받습니다. (하루 한 번이면 충분)
+    받으면 서버 임시 폴더에 백업해 두고, 다음에 내려받기가 실패하면 백업본을 씁니다.
+    """
+    try:
+        df = parse_corp_code_zip(_get("corpCode.xml", api_key).content)
+    except DartError:
+        if BACKUP_FILE.exists():
+            with open(BACKUP_FILE, "rb") as f:
+                return pickle.load(f)
+        raise
+    try:
+        with open(BACKUP_FILE, "wb") as f:
+            pickle.dump(df, f)
+    except OSError:
+        pass
+    return df
 
 
 def search_companies(corp_df: pd.DataFrame, query: str, limit: int = 20) -> pd.DataFrame:
@@ -230,15 +251,32 @@ def fmt_date(yyyymmdd: str) -> str:
 # ---------------------------------------------------------------------------
 # 내부 도우미
 # ---------------------------------------------------------------------------
+RETRIES = 3
+SLOW_PATHS = {"corpCode.xml": 90}  # 기업 목록 ZIP은 수 MB라서 해외 서버에서는 오래 걸릴 수 있음
+
+
 def _get(path: str, api_key: str, **params) -> requests.Response:
+    """DART 요청. 실패하면 잠깐 쉬었다가 최대 3번까지 다시 시도하고, 원인을 구분해서 알려줍니다."""
     if not api_key:
         raise DartError("DART API 키가 설정되지 않았어요.")
-    try:
-        resp = requests.get(f"{BASE_URL}/{path}", params={"crtfc_key": api_key, **params}, timeout=TIMEOUT)
-        resp.raise_for_status()
-    except requests.RequestException:
-        raise DartError("DART 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.")
-    return resp
+    timeout = SLOW_PATHS.get(path, TIMEOUT)
+    cause = ""
+    for attempt in range(1, RETRIES + 1):
+        try:
+            resp = requests.get(f"{BASE_URL}/{path}", params={"crtfc_key": api_key, **params}, timeout=timeout)
+            if resp.status_code == 200:
+                return resp
+            cause = f"DART 서버가 오류 코드 {resp.status_code}로 응답함"
+        except requests.Timeout:
+            cause = f"응답 시간 초과({timeout}초)"
+        except requests.ConnectionError:
+            cause = "DART 서버에 접속하지 못함"
+        except requests.RequestException as e:
+            cause = type(e).__name__
+        if attempt < RETRIES:
+            time.sleep(attempt * 2)
+    raise DartError(f"DART 서버에 연결하지 못했어요. {RETRIES}번 시도했지만 실패했어요. "
+                    f"(원인: {cause}, 요청: {path}) 잠시 후 다시 시도해 주세요.")
 
 
 def _get_json(path: str, api_key: str, **params) -> dict:
