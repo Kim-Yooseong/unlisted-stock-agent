@@ -1,34 +1,143 @@
 """
-AI 브리핑 (대화형 에이전트)
-3주차에 Gemini API를 연결할 예정입니다. 지금은 화면 틀만 있습니다.
+AI 브리핑 (Gemini + DART)
+질문 → [Gemini] 의도 파악 → [규칙] DART 조회·분류 → [Gemini] 근거 안에서 문장 구성 → [규칙] 검증
+→ 문장마다 근거 공시 표시. Gemini를 못 쓰면 규칙 브리핑으로 대체.
 """
 import streamlit as st
 
-from utils import show_disclaimer
+import ai
+import dart
+from utils import (cached_company_info, cached_corp_codes, cached_disclosures,
+                   get_secret, load_csv, show_disclaimer)
 
 st.title("💬 AI 브리핑")
-st.caption("질문하면 ① 종목 요약 → ② 리포트 핵심 → ③ 거래 플랫폼 → ④ 주의사항 순서로 답해 드려요.")
+st.caption("궁금한 비상장 기업에 대해 물어보세요. AI는 질문을 이해하고 문장을 쓰는 일만 하고, "
+           "기업·공시·날짜·건수 같은 사실은 모두 DART에서 가져와요. 문장마다 근거 공시가 붙어요.")
 
-if "messages" not in st.session_state:
-    st.session_state["messages"] = []
+DART_KEY = get_secret("DART_API_KEY")
+GEMINI_KEY = get_secret("GEMINI_API_KEY")
+MODELS = [m for m in [get_secret("GEMINI_MODEL")] if m] or None
 
-# 홈 화면 검색창에서 넘어온 질문 처리
-pending = st.session_state.pop("pending_question", None)
-if pending:
-    st.session_state["messages"].append({"role": "user", "content": pending})
-    st.session_state["messages"].append(
-        {"role": "assistant", "content": "AI 연결을 준비 중이에요. 곧 실제 브리핑으로 답해 드릴게요."}
-    )
+c1, c2 = st.columns(2)
+c1.caption("🟢 DART 자동 조회 연결됨" if DART_KEY else "⚪ DART 키 없음")
+c2.caption("🤖 Gemini 연결됨 (문장 구성)" if GEMINI_KEY else "📏 Gemini 키 없음 → 규칙 브리핑으로 답해요")
 
-for msg in st.session_state["messages"]:
+if not DART_KEY:
+    st.error("DART API 키가 있어야 AI 브리핑을 할 수 있어요.")
+    show_disclaimer()
+    st.stop()
+
+stocks = load_csv("stocks.csv").fillna("")
+KNOWN_NAMES = list(stocks["기업"]) + list(stocks["DART검색어"])
+
+
+def run_pipeline(question: str) -> dict:
+    """질문 하나를 처리해서 화면에 그릴 결과를 돌려줍니다."""
+    # ① 의도 파악 (Gemini → 실패 시 규칙)
+    intent_by = "규칙"
+    intent = ai.parse_intent_rule(question, KNOWN_NAMES)
+    if GEMINI_KEY:
+        try:
+            ai_intent = ai.parse_intent_ai(question, GEMINI_KEY, MODELS)
+            ai_intent["company"] = ai_intent["company"] or intent["company"]
+            intent, intent_by = ai_intent, "AI"
+        except ai.AIError:
+            pass
+    if not intent["company"]:
+        return {"kind": "ask", "text": "어느 기업이 궁금한지 기업 이름을 넣어서 다시 물어봐 주세요. "
+                                       "예: \"컬리 최근 1년 유상증자 공시 있었어?\""}
+
+    # ② DART 조회 (규칙)
+    try:
+        corp_df = cached_corp_codes(DART_KEY)
+        matches = dart.search_companies(corp_df, intent["company"])
+        if matches.empty:
+            return {"kind": "notfound", "company": intent["company"], "intent": intent, "intent_by": intent_by}
+        corp = matches.iloc[0]
+        company = cached_company_info(DART_KEY, corp["corp_code"]) or {"corp_name": corp["corp_name"]}
+        disclosures = cached_disclosures(DART_KEY, corp["corp_code"], intent["days"])
+    except dart.DartError as e:
+        return {"kind": "error", "text": str(e)}
+
+    # ③④⑤ 문장 구성·검증·대체
+    result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS)
+    return {"kind": "answer", "intent_by": intent_by, "corp_name": company.get("corp_name", corp["corp_name"]),
+            "other_matches": len(matches) - 1, **result}
+
+
+def render(res: dict):
+    """결과 하나를 화면에 그립니다."""
+    kind = res.get("kind")
+    if kind in ("ask", "error"):
+        st.markdown(res["text"])
+        return
+    if kind == "notfound":
+        st.warning(f"**'{res['company']}'** 이름으로 DART에 등록된 기업을 찾지 못했어요. "
+                   "외부감사 대상이 아닌 소규모 기업일 수 있어요. 권유받은 기업이 DART에도 없다면 특히 주의하세요.")
+        return
+
+    intent = res["intent"]
+    cats = ", ".join(intent["categories"]) or "전체"
+    period = f"최근 {intent['days'] // 365}년" if intent["days"] >= 365 else f"최근 {intent['days']}일"
+    st.caption(f"🔍 파악한 질문 ({res['intent_by']}): 기업 **{res['corp_name']}** · 기간 **{period}** · 공시 유형 **{cats}**"
+               + (f" · 같은 이름 기업 {res['other_matches']}곳 더 있음 → 공시 브리핑 메뉴에서 고를 수 있어요" if res["other_matches"] else ""))
+
+    ev = {e["id"]: e for e in res["evidence"]}
+    if res["mode"] == "ai":
+        st.caption("🤖 문장 구성: Gemini · 📑 사실: DART · ✅ 근거 검증 통과")
+        for s in res["sentences"]:
+            refs = " ".join(f"[[{x[1:]}]]({ev[x]['url']})" for x in s["sources"])
+            tag = " `집계`" if s["summary"] and not s["sources"] else ""
+            st.markdown(f"- {s['text']} {refs}{tag}")
+    else:
+        st.caption(f"📏 규칙 브리핑 · {res['reason']}")
+        st.markdown(f"**{res['briefing']['headline']}**")
+        for p in res["briefing"]["points"]:
+            st.markdown(f"- {p}")
+
+    if res["evidence"]:
+        with st.expander(f"📑 근거 공시 {len(res['evidence'])}건 (DART 원문)"):
+            for e in res["evidence"]:
+                st.markdown(f"**[{e['id'][1:]}]** {e['date']} · [{e['title']}]({e['url']}) · {e['category']}")
+    if res.get("dropped"):
+        with st.expander(f"🧹 근거 검증에서 제외된 AI 문장 {len(res['dropped'])}개"):
+            for d in res["dropped"]:
+                st.caption(d)
+
+
+# ----- 대화 -----
+if "ai_messages" not in st.session_state:
+    st.session_state["ai_messages"] = []
+
+if not st.session_state["ai_messages"]:
+    st.markdown("**이렇게 물어보세요**")
+    examples = ["컬리 최근 1년 공시 요약해줘", "무신사 상장 준비 관련 공시 있어?", "야놀자 2년간 자금조달이나 지분 변동 있었어?"]
+    cols = st.columns(len(examples))
+    for col, ex in zip(cols, examples):
+        if col.button(ex, use_container_width=True):
+            st.session_state["queued_question"] = ex
+            st.rerun()
+
+for msg in st.session_state["ai_messages"]:
     with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+        if msg["role"] == "user":
+            st.markdown(msg["text"])
+        else:
+            render(msg["result"])
 
-if prompt := st.chat_input("궁금한 비상장 종목이나 질문을 입력하세요"):
-    st.session_state["messages"].append({"role": "user", "content": prompt})
-    st.session_state["messages"].append(
-        {"role": "assistant", "content": "AI 연결을 준비 중이에요. 곧 실제 브리핑으로 답해 드릴게요."}
-    )
+question = st.chat_input("예: 구다이글로벌 상장 관련 공시 알려줘") or st.session_state.pop("queued_question", None)
+if question:
+    st.session_state["ai_messages"].append({"role": "user", "text": question})
+    with st.chat_message("user"):
+        st.markdown(question)
+    with st.chat_message("assistant"):
+        with st.spinner("질문을 이해하고 DART 공시를 확인하는 중이에요..."):
+            result = run_pipeline(question)
+        render(result)
+    st.session_state["ai_messages"].append({"role": "assistant", "result": result})
+
+if st.session_state["ai_messages"] and st.button("대화 지우기"):
+    st.session_state["ai_messages"] = []
     st.rerun()
 
 show_disclaimer()

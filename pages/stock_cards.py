@@ -4,7 +4,7 @@
 """
 import streamlit as st
 
-from utils import PLATFORMS, load_csv, show_disclaimer
+from utils import PLATFORMS, freshness_badge, load_csv, show_disclaimer
 
 st.title("🗂️ 종목 카드")
 st.caption("최근 상장 절차를 밟거나 투자 유치·장외 거래로 주목받는 비상장 기업이에요. "
@@ -26,11 +26,13 @@ if sector != "전체":
 st.caption(f"{len(view)}개 기업")
 
 
-def platform_text(value: str) -> str:
+def platform_text(s) -> str:
+    value = s["거래플랫폼"]
     if not value:
-        return "등록 여부 확인 필요 · 비통일주권이면 일반인 거래가 어려울 수 있어요"
+        return "✋ 등록 여부 확인 필요 · 비통일주권이면 일반인 거래가 어려울 수 있어요"
     links = [f"[{name.strip()} ↗]({PLATFORM_URL.get(name.strip(), '#')})" for name in value.split(",")]
-    return " · ".join(links)
+    checked = f" · ✋ {s['플랫폼확인방법']} · {freshness_badge(s['플랫폼확인일'])}" if s["플랫폼확인일"] else ""
+    return " · ".join(links) + checked
 
 
 # ----- 카드 (한 줄에 2개) -----
@@ -43,8 +45,8 @@ for pair in rows:
             st.markdown(f"`{GROUP_ICON.get(s['그룹'], '')} {s['그룹']}` `{s['섹터']}` `{s['단계']}`")
             st.markdown(f"**{s['한줄소개']}**")
             st.markdown(f"📌 {s['최근이슈']}")
-            st.markdown(f"🏦 거래 플랫폼: {platform_text(s['거래플랫폼'])}")
-            st.caption(f"출처: [{s['출처명']}]({s['출처URL']}) · 확인일 {s['확인일']}")
+            st.markdown(f"🏦 거래 플랫폼: {platform_text(s)}")
+            st.caption(f"✋ 출처: [{s['출처명']}]({s['출처URL']}) · 확인일 {s['확인일']} ({freshness_badge(s['확인일'])})")
             if st.button("🔎 DART 공시 브리핑 보기", key=f"dart_{s['기업']}", use_container_width=True):
                 st.session_state["pending_company"] = s["DART검색어"]
                 st.switch_page("pages/dart_briefing.py")

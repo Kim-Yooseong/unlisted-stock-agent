@@ -7,8 +7,9 @@
 import streamlit as st
 
 import dart
-from utils import (PLATFORMS, cached_recent_offerings, get_secret, load_csv,
-                   sample_badge, show_disclaimer)
+import manual_data as md
+from utils import (PLATFORMS, cached_recent_offerings, freshness_badge, get_secret,
+                   load_csv, show_disclaimer)
 
 DART_KEY = get_secret("DART_API_KEY")
 
@@ -68,13 +69,13 @@ with left:
                 market = dart.CORP_CLS.get(d.get("corp_cls", ""), "")
                 url = dart.VIEWER_URL.format(rcept_no=d.get("rcept_no", ""))
                 st.markdown(f"**{dart.fmt_date(d.get('rcept_dt', ''))}** · [{d.get('corp_name', '')}]({url}) — {market}")
-            st.caption(f"출처: DART · 총 {len(offerings)}건")
+            st.caption(f"🟢 DART 자동 조회 · 총 {len(offerings)}건")
         else:
             st.markdown("#### 🚀 상장 예비심사 청구 기업")
             ipo = load_csv("stocks.csv")
             for _, row in ipo[ipo["그룹"] == "상장 절차 진행"].head(4).iterrows():
                 st.markdown(f"**{row['기업']}** · {row['섹터']} — {row['단계']}")
-            st.caption("출처: 언론 보도 · 확인일 2026-11-29")
+            st.caption("✋ 언론 보도 기준 · 확인일 2026-11-29")
         st.page_link("pages/ipo.py", label="IPO 일정 전체 보기 →")
 
 with right:
@@ -84,13 +85,15 @@ with right:
             label_visibility="collapsed",
         )
         if view == "거래 TOP 5":
-            st.markdown("#### 📊 이번 주 거래 TOP 5")
-            rank = load_csv("sample_ranking.csv")
-            rank = rank[rank["플랫폼"] == "K-OTC"].head(5)
+            st.markdown("#### 📊 Npay 비상장 거래 TOP 5")
+            rank = load_csv("market_manual.csv").fillna("")
+            rank = rank[rank["플랫폼"] == "Npay 비상장"].sort_values("순위").head(5)
             for _, row in rank.iterrows():
-                st.markdown(f"**{row['순위']}위** · {row['기업']} — 거래대금 {row['거래대금(억원)']}억원")
-            st.caption("거래대금 기준 순위이며 투자 추천이 아닙니다.")
-            sample_badge()
+                st.markdown(f"**{row['순위']}위** · {row['기업']} — {md.fmt_value(row['값'], row['단위'])}")
+            if len(rank):
+                st.caption(f"✋ 수동 데이터 · {rank.iloc[0]['지표']} · 출처 {rank.iloc[0]['출처']} · "
+                           f"{freshness_badge(rank['확인일'].min())}")
+            st.caption("거래 순위이며 투자 추천이 아닙니다.")
             st.page_link("pages/market.py", label="시장 현황 보기 →")
         else:
             st.markdown("#### 🗂️ 주목 종목")
@@ -102,17 +105,17 @@ with right:
             st.caption(f"총 {len(stocks)}개 기업 · 언론 보도 기준 · 투자 추천이 아닙니다.")
             st.page_link("pages/stock_cards.py", label="종목 카드 14개 보기 →")
 
-# ⑤ 최신 비상장 뉴스 (네이버 뉴스 검색 API 연결 예정, 받은 그대로 표시)
+# ⑤ 비상장 뉴스 — 기사를 수집하지 않고 네이버 뉴스 검색 결과로 연결 (약관상 AI 활용 제한)
 with st.container(border=True):
-    st.markdown("#### 📰 최신 비상장 뉴스")
-    news = load_csv("sample_news.csv")
-    keyword = st.segmented_control(
-        "키워드", ["비상장", "IPO", "장외주식", "K-OTC"], default="비상장",
-        label_visibility="collapsed",
-    ) or "비상장"
-    for _, row in news[news["키워드"] == keyword].iterrows():
-        st.markdown(f"- [{row['제목']}]({row['링크']}) · {row['언론사']} · {row['날짜']}")
-    st.caption("뉴스 제목과 링크는 네이버 뉴스 검색 결과를 가공 없이 보여줄 예정이에요. (현재 예시)")
+    st.markdown("#### 📰 비상장 뉴스 바로가기")
+    keywords = {"비상장주식": "비상장주식", "IPO·공모주": "공모주 청약", "장외주식": "장외주식",
+                "K-OTC": "K-OTC", "상장 예비심사": "상장 예비심사"}
+    cols = st.columns(len(keywords))
+    for col, (label, q) in zip(cols, keywords.items()):
+        col.link_button(label, f"https://search.naver.com/search.naver?where=news&sort=1&query={q}",
+                        use_container_width=True)
+    st.caption("🔗 버튼을 누르면 네이버 뉴스 최신순 검색 결과가 새 창으로 열려요. "
+               "이 서비스는 뉴스를 수집하거나 AI 요약에 쓰지 않아요.")
 
 # ⑥ 사기 주의 배너
 st.warning(

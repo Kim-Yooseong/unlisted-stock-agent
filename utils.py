@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 import dart
+import manual_data
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -103,17 +104,37 @@ REFERENCE_SITES = [
 ]
 
 
+# 화면에 보여줄 데이터 출처 구분 (자동 vs 수동) — 교수님 조언 반영
+DATA_SOURCES = [
+    {"데이터": "기업 공시·기업개황 (공시 브리핑, AI 브리핑)", "방식": "🟢 자동", "출처": "DART OpenAPI", "갱신": "조회할 때마다 (1시간 저장)"},
+    {"데이터": "증권신고서 제출 기업 (IPO 일정)", "방식": "🟢 자동", "출처": "DART OpenAPI", "갱신": "3시간마다"},
+    {"데이터": "AI 답변 문장", "방식": "🤖 AI 생성", "출처": "Gemini (DART 근거 안에서만)", "갱신": "질문할 때마다"},
+    {"데이터": "종목 카드 최근 이슈", "방식": "✋ 수동", "출처": "언론 보도 인용", "갱신": "확인일 표시"},
+    {"데이터": "거래 플랫폼 등록 여부", "방식": "✋ 수동", "출처": "직접 확인 / 언론 보도 인용", "갱신": "확인일 + 오래된 정보 표시"},
+    {"데이터": "플랫폼별 거래 순위 (시장 현황)", "방식": "✋ 수동", "출처": "직접 확인 / 언론 보도 인용", "갱신": "확인일 + 오래된 정보 표시, 입력 화면"},
+    {"데이터": "뉴스", "방식": "🔗 링크만", "출처": "네이버 뉴스 검색", "갱신": "수집하지 않음 (약관상 AI 활용 제한)"},
+]
+
+
+def show_data_sources():
+    """자동/수동 데이터 구분 표"""
+    st.dataframe(pd.DataFrame(DATA_SOURCES), hide_index=True, use_container_width=True)
+    st.caption("공개 API가 없는 거래 플랫폼은 이용약관상 자동 수집(크롤링)이 제한되어 있어, "
+               "크롤링하지 않고 출처·확인일·확인 방법과 함께 직접 입력하는 방식을 택했어요.")
+
+
+def freshness_badge(checked: str) -> str:
+    """확인일 → '🟢 최신 (2일 전 확인)' 같은 표시"""
+    f = manual_data.freshness(checked)
+    return f"{f['icon']} {f['label']}"
+
+
 def show_disclaimer():
     """페이지 맨 아래 면책 문구와 참고 사이트"""
     st.divider()
     st.caption("⚠️ " + DISCLAIMER)
     links = " · ".join(f"[{s['name']} ↗]({s['url']})" for s in REFERENCE_SITES)
     st.caption(f"참고 사이트: {links}")
-
-
-def sample_badge():
-    """예시 데이터임을 알려주는 작은 표시"""
-    st.caption("🧪 예시 데이터입니다. 실제 데이터로 교체할 예정이에요.")
 
 
 def coming_soon(title: str, icon: str, items: list[str]):
