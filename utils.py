@@ -92,6 +92,22 @@ def cached_recent_offerings(api_key: str, days: int) -> list[dict]:
     return dart.get_recent_offerings(api_key, days)
 
 
+# ----- 실시간 조회 → 실패하면 저장된 DART 데이터로 대체. (데이터, 출처 정보)를 돌려줌 -----
+def fetch_company(api_key: str, corp_code: str):
+    return dart.with_fallback(lambda: cached_company_info(api_key, corp_code),
+                              lambda: dart.snapshot_company(corp_code))
+
+
+def fetch_disclosures(api_key: str, corp_code: str, days: int):
+    return dart.with_fallback(lambda: cached_disclosures(api_key, corp_code, days),
+                              lambda: dart.snapshot_disclosures(corp_code, days))
+
+
+def fetch_offerings(api_key: str, days: int):
+    return dart.with_fallback(lambda: cached_recent_offerings(api_key, days),
+                              lambda: dart.snapshot_offerings(days))
+
+
 @st.cache_data
 def load_csv(name: str) -> pd.DataFrame:
     """data 폴더의 CSV 파일을 읽어 표(DataFrame)로 돌려줍니다."""

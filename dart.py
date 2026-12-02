@@ -11,7 +11,9 @@ DART(금융감독원 전자공시) OpenAPI 연결 모듈
 """
 from __future__ import annotations
 
+import gzip
 import io
+import json
 import pickle
 import tempfile
 import time
@@ -267,6 +269,7 @@ def fmt_date(yyyymmdd: str) -> str:
 # 내부 도우미
 # ---------------------------------------------------------------------------
 RETRIES = 3
+QUICK_TIMEOUT = 10  # 저장 데이터가 있을 때 실시간 조회 대기 시간
 SLOW_PATHS = {"corpCode.xml": 60}  # 기업 목록 ZIP은 수 MB라서 해외 서버에서는 오래 걸릴 수 있음
 
 
@@ -275,6 +278,8 @@ def _get(path: str, api_key: str, retries: int = RETRIES, **params) -> requests.
     if not api_key:
         raise DartError("DART API 키가 설정되지 않았어요.")
     timeout = SLOW_PATHS.get(path, TIMEOUT)
+    if path != "corpCode.xml" and retries == RETRIES and SNAPSHOT_FILE.exists():
+        retries, timeout = 1, QUICK_TIMEOUT
     cause = ""
     for attempt in range(1, retries + 1):
         try:
@@ -328,3 +333,116 @@ def _normalize(name: str) -> str:
     for token in ("주식회사", "(주)", "㈜", " "):
         s = s.replace(token, "")
     return s.lower()
+
+
+# ---------------------------------------------------------------------------
+# 저장된 DART 데이터(스냅샷) — 실시간 조회가 안 될 때 대체
+# 해외(미국) 서버에서 DART 접속이 시간 초과로 실패해서, 한국에서 미리 받은 DART 응답을 저장소에 넣어 둠.
+# 실시간 조회를 먼저 시도하고, 실패하면 저장된 데이터로 답하면서 기준일을 표시함.
+# ---------------------------------------------------------------------------
+SNAPSHOT_FILE = Path(__file__).parent / "data" / "dart_snapshot.json.gz"
+DOWN_MINUTES = 10          # 실시간 조회가 실패하면 10분 동안은 바로 저장 데이터를 씀 (기다림 방지)
+_down_until = 0.0
+_snapshot_cache: dict | None = None
+
+
+def build_snapshot(folder: Path, created: str) -> dict:
+    """한국에서 받은 DART 응답 파일들(company_*.json, list_*_N.json, offer_N.json)을 하나로 합칩니다."""
+    snap = {"created": created, "companies": {}, "offerings": []}
+
+    def read(p: Path) -> dict:
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            return {}
+
+    for p in sorted(folder.glob("company_*.json")):
+        code = p.stem.split("_", 1)[1]
+        info = read(p)
+        if info.get("status") == "000":
+            snap["companies"].setdefault(code, {"company": {}, "list": []})["company"] = info
+    for p in sorted(folder.glob("list_*_*.json")):
+        code = p.stem.split("_")[1]
+        data = read(p)
+        if data.get("status") == "000":
+            snap["companies"].setdefault(code, {"company": {}, "list": []})["list"].extend(data.get("list", []))
+    for entry in snap["companies"].values():
+        entry["list"] = _dedupe(entry["list"])
+    offers = []
+    for p in sorted(folder.glob("offer_*.json")):
+        data = read(p)
+        if data.get("status") == "000":
+            offers.extend(d for d in data.get("list", []) if "증권신고서(지분증권)" in d.get("report_nm", ""))
+    snap["offerings"] = _dedupe(offers)
+    return snap
+
+
+def save_snapshot(snap: dict, path: Path | None = None) -> None:
+    with gzip.open(path or SNAPSHOT_FILE, "wt", encoding="utf-8") as f:
+        json.dump(snap, f, ensure_ascii=False)
+
+
+def load_snapshot() -> dict | None:
+    global _snapshot_cache
+    if _snapshot_cache is None and SNAPSHOT_FILE.exists():
+        with gzip.open(SNAPSHOT_FILE, "rt", encoding="utf-8") as f:
+            _snapshot_cache = json.load(f)
+    return _snapshot_cache
+
+
+def snapshot_company(corp_code: str) -> dict | None:
+    snap = load_snapshot()
+    entry = (snap or {}).get("companies", {}).get(corp_code)
+    return entry["company"] if entry and entry["company"] else None
+
+
+def snapshot_disclosures(corp_code: str, days: int) -> list[dict] | None:
+    snap = load_snapshot()
+    entry = (snap or {}).get("companies", {}).get(corp_code)
+    if entry is None:
+        return None
+    since = (date.today() - timedelta(days=days)).strftime("%Y%m%d")
+    return [d for d in entry["list"] if d.get("rcept_dt", "") >= since]
+
+
+def snapshot_offerings(days: int) -> list[dict] | None:
+    snap = load_snapshot()
+    if not snap:
+        return None
+    since = (date.today() - timedelta(days=days)).strftime("%Y%m%d")
+    return [d for d in snap["offerings"] if d.get("rcept_dt", "") >= since]
+
+
+def with_fallback(live, snap):
+    """
+    실시간 조회(live)를 먼저 하고, 실패하면 저장 데이터(snap)로 대체합니다.
+    돌려주는 값: (데이터, 출처 정보)
+      출처 정보 = {"type": "live"} 또는 {"type": "snapshot", "created": 기준 시각, "reason": 실패 이유}
+    """
+    global _down_until
+    snap_data = snap()
+    snapshot_info = {"type": "snapshot", "created": (load_snapshot() or {}).get("created", "")}
+    if snap_data is not None and time.time() < _down_until:
+        return snap_data, {**snapshot_info, "reason": "DART 실시간 연결이 최근 실패해 저장 데이터를 사용 중"}
+    try:
+        return live(), {"type": "live"}
+    except DartError as e:
+        if snap_data is None:
+            raise
+        _down_until = time.time() + DOWN_MINUTES * 60
+        return snap_data, {**snapshot_info, "reason": str(e)}
+
+
+def source_label(src: dict) -> str:
+    if src.get("type") == "snapshot":
+        return f"🟡 저장된 DART 데이터 ({src.get('created', '')} 기준) · 실시간 연결이 안 돼 대체했어요"
+    return "🟢 DART 실시간 조회"
+
+
+def _dedupe(items: list[dict]) -> list[dict]:
+    seen, out = set(), []
+    for d in sorted(items, key=lambda x: x.get("rcept_dt", ""), reverse=True):
+        if d.get("rcept_no") not in seen:
+            seen.add(d.get("rcept_no"))
+            out.append(d)
+    return out

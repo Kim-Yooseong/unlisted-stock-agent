@@ -8,7 +8,7 @@ import streamlit as st
 
 import dart
 import manual_data as md
-from utils import (PLATFORMS, cached_recent_offerings, freshness_badge, get_secret,
+from utils import (PLATFORMS, fetch_offerings, freshness_badge, get_secret,
                    load_csv, show_disclaimer)
 
 DART_KEY = get_secret("DART_API_KEY")
@@ -56,10 +56,10 @@ left, right = st.columns(2)
 
 with left:
     with st.container(border=True):
-        offerings = []
+        offerings, src = [], {"type": "live"}
         if DART_KEY:
             try:
-                offerings = cached_recent_offerings(DART_KEY, 30)
+                offerings, src = fetch_offerings(DART_KEY, 30)
             except dart.DartError:
                 offerings = []
         if offerings:
@@ -69,7 +69,8 @@ with left:
                 market = dart.CORP_CLS.get(d.get("corp_cls", ""), "")
                 url = dart.VIEWER_URL.format(rcept_no=d.get("rcept_no", ""))
                 st.markdown(f"**{dart.fmt_date(d.get('rcept_dt', ''))}** · [{d.get('corp_name', '')}]({url}) — {market}")
-            st.caption(f"🟢 DART 자동 조회 · 총 {len(offerings)}건")
+            st.caption(("🟢 DART 자동 조회" if src["type"] == "live" else f"🟡 저장된 DART 데이터 ({src['created']} 기준)")
+                       + f" · 총 {len(offerings)}건")
         else:
             st.markdown("#### 🚀 상장 예비심사 청구 기업")
             ipo = load_csv("stocks.csv")

@@ -65,6 +65,9 @@ def isolate(monkeypatch, tmp_path):
     """테스트마다 백업 파일 위치를 따로 쓰고, 재시도 대기 시간을 없앱니다."""
     monkeypatch.setattr(dart, "BACKUP_FILE", tmp_path / "corp.pkl")
     monkeypatch.setattr(dart, "LOCAL_FILE", tmp_path / "corp_codes.csv.gz")
+    monkeypatch.setattr(dart, "SNAPSHOT_FILE", tmp_path / "snap.json.gz")
+    monkeypatch.setattr(dart, "_snapshot_cache", None)
+    monkeypatch.setattr(dart, "_down_until", 0.0)
     monkeypatch.setattr(dart.time, "sleep", lambda s: None)
 
 
@@ -217,3 +220,62 @@ def test_local_file_preferred(fake_dart):
     df = dart.load_corp_codes("KEY")
     assert fake_dart == [] and len(df) == 3
     assert df.iloc[0]["corp_code"] == "00000001" and df.iloc[2]["stock_code"] == "123456"
+
+
+# ---------- 저장된 DART 데이터(스냅샷) ----------
+def make_snapshot_files(folder):
+    import json as _j
+    from datetime import date as _d
+    today = _d.today().strftime("%Y%m%d")
+    (folder / "company_00000001.json").write_text(_j.dumps({"status": "000", "corp_name": "예시테크", "corp_cls": "E"}, ensure_ascii=False), encoding="utf-8")
+    (folder / "list_00000001_1.json").write_text(_j.dumps({"status": "000", "list": [
+        {"report_nm": "증권신고서(지분증권)", "rcept_dt": today, "rcept_no": "A1"},
+        {"report_nm": "감사보고서", "rcept_dt": "20200101", "rcept_no": "A2"}]}, ensure_ascii=False), encoding="utf-8")
+    (folder / "list_00000001_2.json").write_text(_j.dumps({"status": "000", "list": [
+        {"report_nm": "증권신고서(지분증권)", "rcept_dt": today, "rcept_no": "A1"}]}, ensure_ascii=False), encoding="utf-8")  # 중복
+    (folder / "list_00000001_3.json").write_text('{"status": "013"}', encoding="utf-8")
+    (folder / "company_00000009.json").write_text('{"status": "010"}', encoding="utf-8")  # 실패 응답은 무시
+    (folder / "offer_1.json").write_text(_j.dumps({"status": "000", "list": [
+        {"report_nm": "증권신고서(지분증권)", "rcept_dt": today, "rcept_no": "O1", "corp_name": "B"},
+        {"report_nm": "증권신고서(채무증권)", "rcept_dt": today, "rcept_no": "O2"}]}, ensure_ascii=False), encoding="utf-8")
+
+
+def test_build_and_load_snapshot(tmp_path):
+    src = tmp_path / "raw"; src.mkdir()
+    make_snapshot_files(src)
+    snap = dart.build_snapshot(src, "2026-12-02 20:30")
+    assert list(snap["companies"]) == ["00000001"]
+    assert len(snap["companies"]["00000001"]["list"]) == 2          # 중복 제거
+    assert [d["rcept_no"] for d in snap["offerings"]] == ["O1"]     # 지분증권만
+    dart.save_snapshot(snap)
+    assert dart.snapshot_company("00000001")["corp_name"] == "예시테크"
+    assert len(dart.snapshot_disclosures("00000001", 365)) == 1      # 기간 필터 (2020년 공시 제외)
+    assert dart.snapshot_disclosures("99999999", 365) is None
+
+
+def test_fallback_to_snapshot_when_dart_down(tmp_path, monkeypatch):
+    src = tmp_path / "raw"; src.mkdir()
+    make_snapshot_files(src)
+    dart.save_snapshot(dart.build_snapshot(src, "2026-12-02 20:30"))
+    calls = []
+
+    def down(*a, **k):
+        calls.append(k.get("timeout"))
+        raise dart.requests.Timeout()
+
+    monkeypatch.setattr(dart.requests, "get", down)
+    live = lambda: dart.get_company_info("KEY", "00000001")
+    data, src_info = dart.with_fallback(live, lambda: dart.snapshot_company("00000001"))
+    assert data["corp_name"] == "예시테크" and src_info["type"] == "snapshot"
+    assert src_info["created"] == "2026-12-02 20:30" and "시간 초과" in src_info["reason"]
+    assert calls == [10]                       # 저장 데이터가 있으면 10초 1번만 시도
+    dart.with_fallback(live, lambda: dart.snapshot_company("00000001"))
+    assert calls == [10]                       # 10분 동안은 바로 저장 데이터 사용
+    with pytest.raises(dart.DartError):        # 저장 데이터가 없는 기업은 오류 그대로
+        dart._down_until = 0
+        dart.with_fallback(lambda: dart.get_company_info("KEY", "99999999"), lambda: dart.snapshot_company("99999999"))
+
+
+def test_live_preferred_when_dart_up(fake_dart):
+    data, src = dart.with_fallback(lambda: dart.get_company_info("KEY", "00000001"), lambda: {"corp_name": "저장본"})
+    assert data["corp_name"] == "예시테크" and src == {"type": "live"}

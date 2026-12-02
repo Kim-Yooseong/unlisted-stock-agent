@@ -7,8 +7,10 @@ from datetime import date
 import streamlit as st
 
 import dart
-from utils import (cached_company_info, cached_corp_codes, cached_disclosures,
+from utils import (cached_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, show_disclaimer)
+
+NO_SNAPSHOT_MSG = "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 14개 기업과 컬리는 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."
 
 st.title("🔎 공시 브리핑")
 st.caption("기업 이름을 입력하면 금융감독원 전자공시(DART)의 최근 공시를 찾아 핵심만 정리해 드려요. "
@@ -82,15 +84,18 @@ corp = matches.iloc[idx]
 
 with st.spinner(f"{corp['corp_name']}의 DART 공시를 조회하는 중이에요..."):
     try:
-        company = cached_company_info(api_key, corp["corp_code"])
-        disclosures = cached_disclosures(api_key, corp["corp_code"], days)
+        company, src = fetch_company(api_key, corp["corp_code"])
+        disclosures, src2 = fetch_disclosures(api_key, corp["corp_code"], days)
     except dart.DartError as e:
         st.error(str(e))
+        st.info(NO_SNAPSHOT_MSG)
         show_disclaimer()
         st.stop()
 
 company = company or {"corp_name": corp["corp_name"]}
 briefing = dart.build_briefing(company, disclosures, days)
+source = src2 if src2["type"] == "snapshot" else src
+(st.warning if source["type"] == "snapshot" else st.caption)(dart.source_label(source))
 
 # ----- 1) 기업 기본 정보 -----
 st.subheader(briefing["headline"])
@@ -111,7 +116,8 @@ with st.container(border=True):
     st.markdown("#### 📝 핵심 공시 브리핑")
     for p in briefing["points"]:
         st.markdown(f"- {p}")
-    st.caption(f"출처: 금융감독원 전자공시시스템(DART) · 조회일 {date.today():%Y.%m.%d}")
+    when = f"저장 데이터 {source['created']} 기준" if source["type"] == "snapshot" else f"조회일 {date.today():%Y.%m.%d}"
+    st.caption(f"출처: 금융감독원 전자공시시스템(DART) · {when}")
 
 # ----- 3) 분류별 공시 목록 -----
 if briefing["groups"]:

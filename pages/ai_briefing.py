@@ -7,7 +7,7 @@ import streamlit as st
 
 import ai
 import dart
-from utils import (cached_company_info, cached_corp_codes, cached_disclosures,
+from utils import (cached_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, load_csv, show_disclaimer)
 
 st.title("💬 AI 브리핑")
@@ -54,15 +54,17 @@ def run_pipeline(question: str) -> dict:
         if matches.empty:
             return {"kind": "notfound", "company": intent["company"], "intent": intent, "intent_by": intent_by}
         corp = matches.iloc[0]
-        company = cached_company_info(DART_KEY, corp["corp_code"]) or {"corp_name": corp["corp_name"]}
-        disclosures = cached_disclosures(DART_KEY, corp["corp_code"], intent["days"])
+        company, src = fetch_company(DART_KEY, corp["corp_code"])
+        company = company or {"corp_name": corp["corp_name"]}
+        disclosures, src2 = fetch_disclosures(DART_KEY, corp["corp_code"], intent["days"])
     except dart.DartError as e:
-        return {"kind": "error", "text": str(e)}
+        return {"kind": "error", "text": f"{e}\n\n" + "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 14개 기업과 컬리는 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."}
 
     # ③④⑤ 문장 구성·검증·대체
     result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS)
+    source = src2 if src2["type"] == "snapshot" else src
     return {"kind": "answer", "intent_by": intent_by, "corp_name": company.get("corp_name", corp["corp_name"]),
-            "other_matches": len(matches) - 1, **result}
+            "other_matches": len(matches) - 1, "source": source, **result}
 
 
 def render(res: dict):
@@ -82,9 +84,12 @@ def render(res: dict):
     st.caption(f"🔍 파악한 질문 ({res['intent_by']}): 기업 **{res['corp_name']}** · 기간 **{period}** · 공시 유형 **{cats}**"
                + (f" · 같은 이름 기업 {res['other_matches']}곳 더 있음 → 공시 브리핑 메뉴에서 고를 수 있어요" if res["other_matches"] else ""))
 
+    src = res.get("source", {"type": "live"})
+    if src["type"] == "snapshot":
+        st.warning(dart.source_label(src))
     ev = {e["id"]: e for e in res["evidence"]}
     if res["mode"] == "ai":
-        st.caption("🤖 문장 구성: Gemini · 📑 사실: DART · ✅ 근거 검증 통과")
+        st.caption("🤖 문장 구성: Gemini · 📑 사실: DART" + (" (저장 데이터)" if src["type"] == "snapshot" else "") + " · ✅ 근거 검증 통과")
         for s in res["sentences"]:
             refs = " ".join(f"[[{x[1:]}]]({ev[x]['url']})" for x in s["sources"])
             tag = " `집계`" if s["summary"] and not s["sources"] else ""
