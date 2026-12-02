@@ -72,9 +72,9 @@ def get_secret(name: str) -> str:
 
 
 # ----- DART 조회 결과 저장(캐시): 같은 요청을 반복하지 않아 빠르고 요청 한도도 아낌 -----
-@st.cache_data(ttl=60 * 60 * 24, show_spinner="DART 기업 목록을 불러오는 중이에요 (처음 한 번만 오래 걸려요)...")
+@st.cache_data(ttl=60 * 60 * 24, show_spinner="DART 기업 목록을 불러오는 중이에요...")
 def cached_corp_codes(api_key: str) -> pd.DataFrame:
-    return dart.download_corp_codes(api_key)
+    return dart.load_corp_codes(api_key)
 
 
 @st.cache_data(ttl=60 * 60, show_spinner=False)

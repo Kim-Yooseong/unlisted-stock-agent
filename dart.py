@@ -99,6 +99,21 @@ def parse_corp_code_zip(content: bytes) -> pd.DataFrame:
 
 
 BACKUP_FILE = Path(tempfile.gettempdir()) / "dart_corp_codes.pkl"
+# 저장소에 넣어 둔 기업 목록 (해외 서버에서 corpCode.xml 내려받기가 시간 초과로 실패해서 미리 받아 둠)
+LOCAL_FILE = Path(__file__).parent / "data" / "corp_codes.csv.gz"
+
+
+def load_corp_codes(api_key: str) -> pd.DataFrame:
+    """기업 목록: 저장소 파일이 있으면 그걸 쓰고(빠름), 없을 때만 DART에서 내려받습니다."""
+    if LOCAL_FILE.exists():
+        return pd.read_csv(LOCAL_FILE, dtype=str).fillna("")
+    return download_corp_codes(api_key)
+
+
+def save_corp_codes(df: pd.DataFrame, path: Path | None = None) -> None:
+    """기업 목록을 압축 CSV로 저장합니다. (tools/make_corp_codes.py 에서 사용)"""
+    path = path or LOCAL_FILE
+    df[["corp_code", "corp_name", "stock_code", "modify_date"]].to_csv(path, index=False, compression="gzip")
 
 
 def download_corp_codes(api_key: str) -> pd.DataFrame:
@@ -107,7 +122,7 @@ def download_corp_codes(api_key: str) -> pd.DataFrame:
     받으면 서버 임시 폴더에 백업해 두고, 다음에 내려받기가 실패하면 백업본을 씁니다.
     """
     try:
-        df = parse_corp_code_zip(_get("corpCode.xml", api_key).content)
+        df = parse_corp_code_zip(_get("corpCode.xml", api_key, retries=1).content)
     except DartError:
         if BACKUP_FILE.exists():
             with open(BACKUP_FILE, "rb") as f:
@@ -252,16 +267,16 @@ def fmt_date(yyyymmdd: str) -> str:
 # 내부 도우미
 # ---------------------------------------------------------------------------
 RETRIES = 3
-SLOW_PATHS = {"corpCode.xml": 90}  # 기업 목록 ZIP은 수 MB라서 해외 서버에서는 오래 걸릴 수 있음
+SLOW_PATHS = {"corpCode.xml": 60}  # 기업 목록 ZIP은 수 MB라서 해외 서버에서는 오래 걸릴 수 있음
 
 
-def _get(path: str, api_key: str, **params) -> requests.Response:
-    """DART 요청. 실패하면 잠깐 쉬었다가 최대 3번까지 다시 시도하고, 원인을 구분해서 알려줍니다."""
+def _get(path: str, api_key: str, retries: int = RETRIES, **params) -> requests.Response:
+    """DART 요청. 실패하면 잠깐 쉬었다가 다시 시도(기본 3번)하고, 원인을 구분해서 알려줍니다."""
     if not api_key:
         raise DartError("DART API 키가 설정되지 않았어요.")
     timeout = SLOW_PATHS.get(path, TIMEOUT)
     cause = ""
-    for attempt in range(1, RETRIES + 1):
+    for attempt in range(1, retries + 1):
         try:
             resp = requests.get(f"{BASE_URL}/{path}", params={"crtfc_key": api_key, **params}, timeout=timeout)
             if resp.status_code == 200:
@@ -273,9 +288,9 @@ def _get(path: str, api_key: str, **params) -> requests.Response:
             cause = "DART 서버에 접속하지 못함"
         except requests.RequestException as e:
             cause = type(e).__name__
-        if attempt < RETRIES:
+        if attempt < retries:
             time.sleep(attempt * 2)
-    raise DartError(f"DART 서버에 연결하지 못했어요. {RETRIES}번 시도했지만 실패했어요. "
+    raise DartError(f"DART 서버에 연결하지 못했어요. {retries}번 시도했지만 실패했어요. "
                     f"(원인: {cause}, 요청: {path}) 잠시 후 다시 시도해 주세요.")
 
 

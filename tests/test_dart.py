@@ -64,6 +64,7 @@ class FakeResponse:
 def isolate(monkeypatch, tmp_path):
     """테스트마다 백업 파일 위치를 따로 쓰고, 재시도 대기 시간을 없앱니다."""
     monkeypatch.setattr(dart, "BACKUP_FILE", tmp_path / "corp.pkl")
+    monkeypatch.setattr(dart, "LOCAL_FILE", tmp_path / "corp_codes.csv.gz")
     monkeypatch.setattr(dart.time, "sleep", lambda s: None)
 
 
@@ -166,6 +167,7 @@ def test_classify(title, expected):
 
 def test_retry_then_success(monkeypatch):
     """처음 두 번은 시간 초과, 세 번째에 성공 → 정상 결과"""
+    monkeypatch.setattr(dart, "RETRIES", 3)
     tries = []
 
     def flaky(url, params=None, timeout=None):
@@ -175,8 +177,8 @@ def test_retry_then_success(monkeypatch):
         return FakeResponse(content=make_corp_zip(COMPANIES))
 
     monkeypatch.setattr(dart.requests, "get", flaky)
-    assert len(dart.download_corp_codes("KEY")) == 3
-    assert tries == [90, 90, 90]  # 기업 목록은 90초까지 기다림
+    assert dart._get("corpCode.xml", "KEY").status_code == 200
+    assert tries == [60, 60, 60]  # 기업 목록은 60초까지 기다림
 
 
 def test_error_message_explains_cause(monkeypatch):
@@ -192,3 +194,26 @@ def test_backup_used_when_download_fails(fake_dart, monkeypatch):
         raise dart.requests.ConnectionError()
     monkeypatch.setattr(dart.requests, "get", down)
     assert len(dart.download_corp_codes("KEY")) == 3      # 실패 → 백업본 사용
+
+
+def test_corp_code_download_tries_once(monkeypatch):
+    """기업 목록 내려받기는 1번만 시도 (오래 기다리지 않게)"""
+    tries = []
+
+    def slow(url, params=None, timeout=None):
+        tries.append(1)
+        raise dart.requests.Timeout()
+
+    monkeypatch.setattr(dart.requests, "get", slow)
+    with pytest.raises(dart.DartError, match="1번 시도"):
+        dart.download_corp_codes("KEY")
+    assert len(tries) == 1
+
+
+def test_local_file_preferred(fake_dart):
+    """저장소 파일이 있으면 DART에 요청하지 않음 (앞자리 0도 유지)"""
+    dart.save_corp_codes(dart.download_corp_codes("KEY"))
+    fake_dart.clear()
+    df = dart.load_corp_codes("KEY")
+    assert fake_dart == [] and len(df) == 3
+    assert df.iloc[0]["corp_code"] == "00000001" and df.iloc[2]["stock_code"] == "123456"
