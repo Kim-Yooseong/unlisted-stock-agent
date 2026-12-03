@@ -29,7 +29,7 @@ st.caption(f"{len(view)}개 기업")
 def platform_text(s) -> str:
     value = s["거래플랫폼"]
     if not value:
-        return "✋ 등록 여부 확인 필요 · 비통일주권이면 일반인 거래가 어려울 수 있어요"
+        return "✋ 등록 여부 확인 필요 · 비통일 주권이면 일반인 거래가 어려울 수 있어요"
     links = [f"[{name.strip()} ↗]({PLATFORM_URL.get(name.strip(), '#')})" for name in value.split(",")]
     checked = f" · ✋ {s['플랫폼확인방법']} · {freshness_badge(s['플랫폼확인일'])}" if s["플랫폼확인일"] else ""
     return " · ".join(links) + checked
@@ -46,6 +46,10 @@ for pair in rows:
             st.markdown(f"**{s['한줄소개']}**")
             st.markdown(f"📌 {s['최근이슈']}")
             st.markdown(f"🏦 거래 플랫폼: {platform_text(s)}")
+            if s.get("주권구분") == "통일 주권":
+                st.markdown("🔐 주권: **통일 주권** · 증권사 계좌로 장외 거래할 수 있는 형태예요")
+            elif s.get("주권구분") == "비통일 주권":
+                st.markdown("🔐 주권: **비통일 주권** · 플랫폼에서 가격 조회가 제한되고 일반 투자자 거래가 어려워요")
             st.caption(f"✋ 출처: [{s['출처명']}]({s['출처URL']}) · 확인일 {s['확인일']} ({freshness_badge(s['확인일'])})")
             if st.button("🔎 DART 공시 브리핑 보기", key=f"dart_{s['기업']}", use_container_width=True):
                 st.session_state["pending_company"] = s["DART검색어"]
