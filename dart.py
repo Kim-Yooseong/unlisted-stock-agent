@@ -138,8 +138,12 @@ def download_corp_codes(api_key: str) -> pd.DataFrame:
     return df
 
 
-def search_companies(corp_df: pd.DataFrame, query: str, limit: int = 20) -> pd.DataFrame:
-    """회사 이름으로 찾습니다. 이름이 정확히 같은 회사를 맨 위에 보여줍니다."""
+def search_companies(corp_df: pd.DataFrame, query: str, limit: int = 20,
+                     preferred: set[str] | None = None) -> pd.DataFrame:
+    """
+    회사 이름으로 찾습니다. 이름이 정확히 같은 회사를 맨 위에 보여줍니다.
+    preferred(고유번호 모음)에 있는 회사는 같은 이름끼리에서 앞에 둡니다. (예: 리벨리온은 2곳이 등록됨)
+    """
     q = _normalize(query)
     if not q or corp_df.empty:
         return corp_df.head(0)
@@ -148,9 +152,10 @@ def search_companies(corp_df: pd.DataFrame, query: str, limit: int = 20) -> pd.D
     if hits.empty:
         return hits
     hits["_exact"] = hits["corp_name"].map(_normalize) == q
+    hits["_known"] = hits["corp_code"].isin(preferred or set())
     hits["_len"] = hits["corp_name"].str.len()
-    hits = hits.sort_values(["_exact", "_len"], ascending=[False, True])
-    return hits.drop(columns=["_exact", "_len"]).head(limit).reset_index(drop=True)
+    hits = hits.sort_values(["_exact", "_known", "_len"], ascending=[False, False, True])
+    return hits.drop(columns=["_exact", "_known", "_len"]).head(limit).reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +184,8 @@ def get_recent_offerings(api_key: str, days: int = 30) -> list[dict]:
     params = {
         "bgn_de": (end - timedelta(days=days)).strftime("%Y%m%d"),
         "end_de": end.strftime("%Y%m%d"),
-        "pblntf_ty": "C",  # 발행공시
+        "pblntf_ty": "C",            # 발행공시
+        "pblntf_detail_ty": "C001",  # 그중 증권신고서(지분증권)만
         "page_count": 100,
     }
     items = _get_list_pages(api_key, params, max_pages=3)

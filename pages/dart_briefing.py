@@ -7,7 +7,7 @@ from datetime import date
 import streamlit as st
 
 import dart
-from utils import (cached_corp_codes, fetch_company, fetch_disclosures,
+from utils import (cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, show_disclaimer)
 
 NO_SNAPSHOT_MSG = "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 14개 기업과 컬리는 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."
@@ -56,7 +56,7 @@ except dart.DartError as e:
     show_disclaimer()
     st.stop()
 
-matches = dart.search_companies(corp_df, query)
+matches = dart.search_companies(corp_df, query, preferred=known_corp_codes())
 
 # DART에 없는 기업 → 사기 주의 안내 (팩트체크)
 if matches.empty:

@@ -58,6 +58,11 @@ DISCLAIMER = (
 )
 
 
+def known_corp_codes() -> set[str]:
+    """종목 카드 기업들의 DART 고유번호 (같은 이름 기업이 여러 곳일 때 우선 선택)"""
+    return set(load_csv("stocks.csv").fillna("")["DART고유번호"].astype(str).str.zfill(8))
+
+
 def get_secret(name: str) -> str:
     """
     API 키 읽기. 순서: Streamlit Secrets → 환경변수

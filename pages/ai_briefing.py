@@ -7,7 +7,7 @@ import streamlit as st
 
 import ai
 import dart
-from utils import (cached_corp_codes, fetch_company, fetch_disclosures,
+from utils import (cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, load_csv, show_disclaimer)
 
 st.title("💬 AI 브리핑")
@@ -50,7 +50,7 @@ def run_pipeline(question: str) -> dict:
     # ② DART 조회 (규칙)
     try:
         corp_df = cached_corp_codes(DART_KEY)
-        matches = dart.search_companies(corp_df, intent["company"])
+        matches = dart.search_companies(corp_df, intent["company"], preferred=known_corp_codes())
         if matches.empty:
             return {"kind": "notfound", "company": intent["company"], "intent": intent, "intent_by": intent_by}
         corp = matches.iloc[0]

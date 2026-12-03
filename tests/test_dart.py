@@ -279,3 +279,13 @@ def test_fallback_to_snapshot_when_dart_down(tmp_path, monkeypatch):
 def test_live_preferred_when_dart_up(fake_dart):
     data, src = dart.with_fallback(lambda: dart.get_company_info("KEY", "00000001"), lambda: {"corp_name": "저장본"})
     assert data["corp_name"] == "예시테크" and src == {"type": "live"}
+
+
+def test_preferred_code_first_for_same_name():
+    import pandas as pd
+    df = pd.DataFrame([
+        {"corp_code": "00000011", "corp_name": "같은이름", "stock_code": "", "modify_date": ""},
+        {"corp_code": "00000022", "corp_name": "같은이름", "stock_code": "", "modify_date": ""},
+    ])
+    assert dart.search_companies(df, "같은이름").iloc[0]["corp_code"] == "00000011"
+    assert dart.search_companies(df, "같은이름", preferred={"00000022"}).iloc[0]["corp_code"] == "00000022"
