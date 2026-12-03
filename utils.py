@@ -60,7 +60,10 @@ DISCLAIMER = (
 
 def known_corp_codes() -> set[str]:
     """종목 카드 기업들의 DART 고유번호 (같은 이름 기업이 여러 곳일 때 우선 선택)"""
-    return set(load_csv("stocks.csv").fillna("")["DART고유번호"].astype(str).str.zfill(8))
+    stocks = load_csv("stocks.csv").fillna("")
+    if "DART고유번호" not in stocks.columns:
+        return set()
+    return set(stocks["DART고유번호"].astype(str).str.zfill(8))
 
 
 def get_secret(name: str) -> str:
@@ -113,9 +116,18 @@ def fetch_offerings(api_key: str, days: int):
                               lambda: dart.snapshot_offerings(days))
 
 
-@st.cache_data
 def load_csv(name: str) -> pd.DataFrame:
-    """data 폴더의 CSV 파일을 읽어 표(DataFrame)로 돌려줍니다."""
+    """
+    data 폴더의 CSV 파일을 읽어 표(DataFrame)로 돌려줍니다.
+    파일 수정 시각을 함께 넘겨서, 파일 내용이 바뀌면 저장(캐시)해 둔 표 대신 새로 읽습니다.
+    (12/03 오류: 종목 파일에 칸을 추가했는데 예전 표를 계속 써서 KeyError가 남)
+    """
+    path = DATA_DIR / name
+    return _read_csv(name, path.stat().st_mtime_ns)
+
+
+@st.cache_data
+def _read_csv(name: str, mtime: int) -> pd.DataFrame:
     return pd.read_csv(DATA_DIR / name)
 
 

@@ -289,3 +289,13 @@ def test_preferred_code_first_for_same_name():
     ])
     assert dart.search_companies(df, "같은이름").iloc[0]["corp_code"] == "00000011"
     assert dart.search_companies(df, "같은이름", preferred={"00000022"}).iloc[0]["corp_code"] == "00000022"
+
+
+def test_snapshot_reloaded_when_file_changes(tmp_path):
+    import os
+    dart.save_snapshot({"created": "A", "companies": {}, "offerings": []})
+    assert dart.load_snapshot()["created"] == "A"
+    dart.save_snapshot({"created": "B", "companies": {}, "offerings": []})
+    st_ = dart.SNAPSHOT_FILE.stat()
+    os.utime(dart.SNAPSHOT_FILE, ns=(st_.st_atime_ns, st_.st_mtime_ns + 1_000_000))
+    assert dart.load_snapshot()["created"] == "B"

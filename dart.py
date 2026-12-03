@@ -350,6 +350,7 @@ SNAPSHOT_FILE = Path(__file__).parent / "data" / "dart_snapshot.json.gz"
 DOWN_MINUTES = 10          # 실시간 조회가 실패하면 10분 동안은 바로 저장 데이터를 씀 (기다림 방지)
 _down_until = 0.0
 _snapshot_cache: dict | None = None
+_snapshot_mtime = 0
 
 
 def build_snapshot(folder: Path, created: str) -> dict:
@@ -389,10 +390,15 @@ def save_snapshot(snap: dict, path: Path | None = None) -> None:
 
 
 def load_snapshot() -> dict | None:
-    global _snapshot_cache
-    if _snapshot_cache is None and SNAPSHOT_FILE.exists():
+    """저장 데이터를 읽습니다. 파일이 새로 바뀌면 다시 읽습니다."""
+    global _snapshot_cache, _snapshot_mtime
+    if not SNAPSHOT_FILE.exists():
+        return None
+    mtime = SNAPSHOT_FILE.stat().st_mtime_ns
+    if _snapshot_cache is None or mtime != _snapshot_mtime:
         with gzip.open(SNAPSHOT_FILE, "rt", encoding="utf-8") as f:
             _snapshot_cache = json.load(f)
+        _snapshot_mtime = mtime
     return _snapshot_cache
 
 
