@@ -7,8 +7,9 @@ import streamlit as st
 
 import ai
 import dart
+import faq
 from utils import (cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
-                   get_secret, load_csv, show_disclaimer)
+                   get_secret, load_csv, load_faq, render_faq, show_disclaimer)
 
 st.title("💬 AI 브리핑")
 st.caption("궁금한 비상장 기업에 대해 물어보세요. AI는 질문을 이해하고 문장을 쓰는 일만 하고, "
@@ -44,6 +45,10 @@ def run_pipeline(question: str) -> dict:
         except ai.AIError:
             pass
     if not intent["company"]:
+        # 기업 이름이 없으면 가이드 FAQ에서 찾아 답함 (출처 있는 문장을 그대로 사용)
+        hits = faq.search_faq(question, load_faq(), top=2)
+        if hits:
+            return {"kind": "faq", "items": hits}
         return {"kind": "ask", "text": "어느 기업이 궁금한지 기업 이름을 넣어서 다시 물어봐 주세요. "
                                        "예: \"컬리 최근 1년 유상증자 공시 있었어?\""}
 
@@ -72,6 +77,11 @@ def render(res: dict):
     kind = res.get("kind")
     if kind in ("ask", "error"):
         st.markdown(res["text"])
+        return
+    if kind == "faq":
+        st.caption("📚 투자 가이드에서 찾은 답이에요. (AI가 만든 문장이 아니라 출처가 있는 가이드 내용)")
+        for i, item in enumerate(res["items"]):
+            render_faq(item, expanded=(i == 0))
         return
     if kind == "notfound":
         st.warning(f"**'{res['company']}'** 이름으로 DART에 등록된 기업을 찾지 못했어요. "
@@ -116,7 +126,7 @@ if "ai_messages" not in st.session_state:
 
 if not st.session_state["ai_messages"]:
     st.markdown("**이렇게 물어보세요**")
-    examples = ["컬리 최근 1년 공시 요약해줘", "무신사 상장 준비 관련 공시 있어?", "야놀자 2년간 자금조달이나 지분 변동 있었어?"]
+    examples = ["컬리 최근 1년 공시 요약해줘", "무신사 상장 준비 관련 공시 있어?", "비통일 주권이면 왜 못 사?"]
     cols = st.columns(len(examples))
     for col, ex in zip(cols, examples):
         if col.button(ex, use_container_width=True):

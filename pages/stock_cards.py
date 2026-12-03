@@ -35,6 +35,18 @@ def platform_text(s) -> str:
     return " · ".join(links) + checked
 
 
+def why_faq(s):
+    """일반 투자자가 사기 어려운 이유를 설명하는 가이드 FAQ 번호와 버튼 문구"""
+    note = s.get("플랫폼비고", "")
+    if s.get("주권구분") == "비통일 주권":
+        return "G2", "비통일 주권이면 왜 사기 어려워요?"
+    if "모두 미등록" in note:
+        return "G5", "장외에서 못 사면 어떻게 해요?"
+    if "전문종목" in note:
+        return "G3", "전문종목은 왜 일반인이 못 사요?"
+    return None
+
+
 # ----- 카드 (한 줄에 2개) -----
 rows = [view.iloc[i:i + 2] for i in range(0, len(view), 2)]
 for pair in rows:
@@ -52,6 +64,10 @@ for pair in rows:
                 st.markdown("🔐 주권: **통일 주권** · 증권사 계좌로 장외 거래할 수 있는 형태예요")
             elif s.get("주권구분") == "비통일 주권":
                 st.markdown("🔐 주권: **비통일 주권** · 플랫폼에서 가격 조회가 제한되고 일반 투자자 거래가 어려워요")
+            why = why_faq(s)
+            if why and st.button(f"❓ {why[1]}", key=f"why_{s['기업']}", use_container_width=True):
+                st.session_state["guide_focus"] = why[0]
+                st.switch_page("pages/guide.py")
             st.caption(f"✋ 출처: [{s['출처명']}]({s['출처URL']}) · 확인일 {s['확인일']} ({freshness_badge(s['확인일'])})")
             if st.button("🔎 DART 공시 브리핑 보기", key=f"dart_{s['기업']}", use_container_width=True):
                 st.session_state["pending_company"] = s["DART검색어"]

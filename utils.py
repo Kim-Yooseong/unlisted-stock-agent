@@ -162,6 +162,21 @@ def freshness_badge(checked: str) -> str:
     return f"{f['icon']} {f['label']}"
 
 
+def load_faq() -> list[dict]:
+    """가이드 FAQ (파일이 바뀌면 자동으로 새로 읽음)"""
+    return load_csv("guide_faq.csv").fillna("").astype(str).to_dict("records")
+
+
+def render_faq(item: dict, expanded: bool = False):
+    """FAQ 한 개를 펼침 상자로 보여줍니다. (답변 · 확인할 점 · 출처·확인일)"""
+    with st.expander(f"**Q. {item['질문']}**", expanded=expanded):
+        st.markdown(item["답변"])
+        if item.get("확인할점"):
+            st.info(f"✅ 확인할 점: {item['확인할점']}")
+        st.caption(f"출처: [{item['출처명']}]({item['출처URL']}) · 확인일 {item['확인일']} "
+                   f"({freshness_badge(item['확인일'])}) · 제도와 세법은 바뀔 수 있어요")
+
+
 def show_disclaimer():
     """페이지 맨 아래 면책 문구와 참고 사이트"""
     st.divider()
