@@ -260,3 +260,11 @@ def test_general_sentences_rules():
     assert len(dropped) == 4
     assert any("숫자" in d for d in dropped) and any("회사 이름" in d for d in dropped)
     assert any("권유" in d for d in dropped) and any("개수 초과" in d for d in dropped)
+
+
+def test_explain_drops_and_suggestions():
+    msgs = ai.explain_drops(["근거 없음: a", "근거 없음: b", "일반 설명에 회사 이름 포함(회사 사실은 근거 필요): c"])
+    assert len(msgs) == 2 and "출처" in msgs[0] and "회사 이름" in msgs[1]
+    qs = ai.suggest_questions("주식회사 컬리", "buy", False)
+    assert qs[0].startswith("컬리") and "주식회사" not in " ".join(qs)
+    assert all("PER" not in q for q in ai.suggest_questions("주식회사 컬리", "general", True))

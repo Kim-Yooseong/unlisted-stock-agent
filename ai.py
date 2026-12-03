@@ -245,7 +245,7 @@ METRICS = {
 }
 
 
-_BUY = re.compile(r"구매|사려면|살 ?수|어떻게 ?사|어디서 ?사|사는 ?법|사는 ?방법|매수 ?방법|거래하려면|투자하려면|투자 ?방법|투자할 ?수|매입")
+_BUY = re.compile(r"구매|장외에서|거래돼|거래 ?가능|사려면|살 ?수|어떻게 ?사|어디서 ?사|사는 ?법|사는 ?방법|매수 ?방법|거래하려면|투자하려면|투자 ?방법|투자할 ?수|매입")
 
 
 def question_topic(question: str) -> str:
@@ -310,6 +310,45 @@ def question_notices(question: str, briefing: dict) -> list[str]:
                      + (f"({formulas}) " if formulas else "")
                      + "".join(f"\n- {r}" for r in reasons) + f"\n- 대신: {where}")
     return notes
+
+
+# 검증에서 지워진 이유(내부 문구) → 사용자에게 보여줄 쉬운 설명
+DROP_REASONS = [
+    ("일반 설명에 숫자", "🔢 일반 설명에 숫자(금액·세율·날짜)가 들어가 지웠어요. 숫자는 출처가 있어야 해요."),
+    ("일반 설명에 회사 이름", "🏢 일반 설명에 회사 이름이 들어가 지웠어요. 특정 회사에 대한 내용은 DART·종목 카드 근거가 있어야 해요."),
+    ("일반 설명에 권유", "🙅 '오를 것', '사세요' 같은 전망·권유 표현이 있어 지웠어요."),
+    ("일반 설명 개수", "✂️ 일반 설명은 답변당 3문장까지만 보여줘요."),
+    ("근거에 없는 숫자", "🔢 근거 자료에 없는 숫자가 들어가 지웠어요 (AI가 지어냈을 수 있는 숫자)."),
+    ("없는 근거 번호", "❓ 존재하지 않는 근거를 인용해서 지웠어요."),
+    ("근거 없음", "📎 출처가 없는 문장이라 지웠어요."),
+    ("집계만 반복", "🔁 공시 건수만 되풀이하는 문장이라 지웠어요."),
+]
+
+
+def explain_drops(dropped: list[str]) -> list[str]:
+    """지워진 문장들의 이유를 중복 없이 쉬운 말로 바꿉니다."""
+    out = []
+    for d in dropped:
+        msg = next((m for key, m in DROP_REASONS if d.startswith(key)), "🧹 검증 규칙에 맞지 않아 지웠어요.")
+        if msg not in out:
+            out.append(msg)
+    return out
+
+
+def suggest_questions(corp_name: str, topic: str, metric_asked: bool) -> list[str]:
+    """이 서비스가 근거를 갖고 답할 수 있는 질문 예시 (답이 부족했을 때 보여줌)"""
+    name = re.sub(r"주식회사|\(주\)|㈜", "", corp_name or "").strip() or "컬리"
+    if metric_asked:
+        qs = [f"{name} 최근 정기보고서·감사보고서 언제 나왔어?", f"{name} 최근 1년 유상증자 공시 있어?",
+              f"{name} 투자 전에 확인할 점 알려줘"]
+    elif topic == "buy":
+        qs = [f"{name} 장외에서 거래돼?", "비상장 주식은 어떻게 사?", "전문종목은 왜 일반인이 못 사?"]
+    elif topic == "opinion":
+        qs = [f"{name} 투자 전에 확인할 점 알려줘", f"{name} 최근 지분 희석 공시 있어?",
+              f"{name} 위험 신호 공시 있어?"]
+    else:
+        qs = [f"{name} 상장 준비 상황 알려줘", f"{name} 최근 1년 유상증자 공시 있어?", f"{name} 지금 살 수 있어?"]
+    return qs
 
 
 # ---------------------------------------------------------------------------

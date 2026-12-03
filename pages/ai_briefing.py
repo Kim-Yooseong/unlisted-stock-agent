@@ -98,7 +98,48 @@ def run_pipeline(question: str) -> dict:
             "other_matches": len(matches) - 1, "source": source, **result}
 
 
-def render(res: dict):
+GENERAL_RULES = (
+    "**🧠 AI 일반 설명이 허용되는 조건** (모두 만족해야 통과)\n"
+    "- 숫자가 없어야 해요 (금액·세율·날짜 금지)\n"
+    "- 특정 기업 이야기가 아니어야 해요 (회사 이름 금지 → 기업 사실은 DART와 종목 카드에서만 나와요)\n"
+    "- 구매 방법·용어 설명·절차 같은 일반 설명이어야 해요\n"
+    "- 화면에 '출처 없는 AI 일반 설명이에요. 제도는 바뀔 수 있으니 플랫폼에서 확인하세요'라고 따로 표시해요")
+
+
+def ask_again(q: str):
+    """추천 질문 버튼: 이어서 질문으로 보냄"""
+    st.session_state["queued_question"] = q
+
+
+def explain_and_suggest(res: dict, key: str):
+    """답이 일부 지워졌거나 부족할 때: 이유(쉬운 말) + 근거로 답할 수 있는 추천 질문"""
+    dropped = res.get("dropped", [])
+    metric = any(n.startswith("📐") for n in res.get("notices", []))
+    rule_mode = res.get("mode") == "rule" and res.get("reason") and "키가 없어" not in res["reason"]
+    if not (dropped or metric or rule_mode):
+        return
+    with st.container(border=True):
+        st.markdown("**🤔 답이 충분히 나오지 않은 이유**")
+        reasons = ai.explain_drops(dropped)
+        if rule_mode:
+            reasons.insert(0, f"📏 {res['reason']}")
+        if metric:
+            reasons.append("📐 물어본 지표(PER·주가 등)를 계산할 데이터가 없어요. 위 안내를 참고하세요.")
+        for r in reasons:
+            st.markdown(f"- {r}")
+        st.caption("정확성을 위해 기업에 대한 사실은 출처가 있는 것만 보여줘요. 일반 상식은 아래 조건을 지킬 때만 허용해요.")
+        with st.expander("🧠 AI 일반 설명 허용 조건 · 지워진 문장 보기"):
+            st.markdown(GENERAL_RULES)
+            for d in dropped:
+                st.caption(f"🧹 {d}")
+        st.markdown("**💡 이렇게 물어보면 근거를 갖고 답할 수 있어요**")
+        qs = ai.suggest_questions(res.get("corp_name", ""), ai.question_topic(res.get("question", "")), metric)
+        cols = st.columns(len(qs))
+        for i, (col, q) in enumerate(zip(cols, qs)):
+            col.button(q, key=f"sug_{key}_{i}", on_click=ask_again, args=(q,), use_container_width=True)
+
+
+def render(res: dict, key: str = "new"):
     """결과 하나를 화면에 그립니다."""
     kind = res.get("kind")
     if kind in ("ask", "error"):
@@ -170,10 +211,7 @@ def render(res: dict):
                 st.markdown(f"**[{num[e['id']]}]** {icon.get(e['id'][0], '')} {date}{title} · {e['category']}")
     if res.get("check_briefing"):
         render_checklist(res.get("stock"), res["check_briefing"], "최근 1년")
-    if res.get("dropped"):
-        with st.expander(f"🧹 근거 검증에서 제외된 AI 문장 {len(res['dropped'])}개"):
-            for d in res["dropped"]:
-                st.caption(d)
+    explain_and_suggest(res, key)
 
 
 # ----- 대화 -----
@@ -205,12 +243,12 @@ with st.container(border=True):
             st.session_state["ai_messages"] = []
             st.rerun()
 
-for msg in st.session_state["ai_messages"]:
+for idx, msg in enumerate(st.session_state["ai_messages"]):
     with st.chat_message(msg["role"]):
         if msg["role"] == "user":
             st.markdown(msg["text"])
         else:
-            render(msg["result"])
+            render(msg["result"], key=str(idx))
 
 question = st.chat_input("예: 구다이글로벌 상장 관련 공시 알려줘") or st.session_state.pop("queued_question", None)
 if question:
@@ -220,7 +258,8 @@ if question:
     with st.chat_message("assistant"):
         with st.spinner("질문을 이해하고 DART 공시를 확인하는 중이에요..."):
             result = run_pipeline(question)
-        render(result)
+            result["question"] = question
+        render(result, key=str(len(st.session_state["ai_messages"])))
     st.session_state["ai_messages"].append({"role": "assistant", "result": result})
 
 show_disclaimer()
