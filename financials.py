@@ -136,7 +136,8 @@ def facts(fin: dict) -> dict:
                     change = "적자 전환"
                 elif cur < 0 and prev < 0:
                     change = "적자 축소" if cur > prev else "적자 확대"
-            out[k] = {"cur": cur, "prev": prev, "word": profit_word(cur), "change": change}
+            g = growth(cur, prev) if (cur or 0) > 0 and (prev or 0) > 0 else None  # 흑자끼리만 증감률
+            out[k] = {"cur": cur, "prev": prev, "word": profit_word(cur), "change": change, "growth": g}
     if "부채총계" in v and "자본총계" in v and v["자본총계"][0]:
         debt, equity = v["부채총계"][0], v["자본총계"][0]
         out["부채비율"] = round(debt / equity * 100) if equity > 0 else None
@@ -155,8 +156,11 @@ def describe(fin: dict) -> str:
     for k in ("영업이익", "당기순이익"):
         if k in f:
             x = f[k]
+            g = f" ({'+' if x['growth'] >= 0 else ''}{x['growth']}%)" if x["growth"] is not None else ""
             parts.append(f"{k} {eok(x['cur'])} {x['word']}" + (f"·{x['change']}" if x["change"] else "")
-                         + f", {fin['prev_label']} {eok(x['prev'])}")
+                         + f", {fin['prev_label']} {eok(x['prev'])}{g}")
+    if "매출액" not in f:
+        parts.insert(0, "매출액 항목 없음(DART 주요계정에 매출 계정이 없는 회사)")
     if f.get("자본잠식"):
         parts.append("자본총계가 0 이하(자본잠식)")
     elif f.get("부채비율") is not None:

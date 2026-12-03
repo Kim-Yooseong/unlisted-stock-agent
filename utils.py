@@ -289,6 +289,8 @@ def render_financials(fins: list[dict], src: dict, reports_note: str = ""):
                     x = f[k]
                     col.metric(k, financials.eok(x["cur"]), x["change"] or x["word"],
                                delta_color="normal" if x["cur"] is None or x["cur"] >= 0 else "inverse")
+            if "매출액" not in f:
+                cols[0].metric("매출액", "항목 없음", help="DART 주요계정에 매출 계정이 없는 회사예요 (예: 영업수익으로 따로 공시). 원문에서 확인하세요.")
             if f.get("자본잠식"):
                 cols[3].metric("부채비율", "자본잠식")
             elif f.get("부채비율") is not None:

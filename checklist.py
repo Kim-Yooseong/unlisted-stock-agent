@@ -101,25 +101,32 @@ def build_checklist(stock: dict | None, briefing: dict, period: str, fins: list[
         import financials
         fin = fins[-1]
         f = financials.facts(fin)
-        bits, warn = [], False
+        bits, why = [], []
         if "매출액" in f and f["매출액"]["growth"] is not None:
             g = f["매출액"]["growth"]
             bits.append(f"매출 {'+' if g >= 0 else ''}{g}%")
-            warn = warn or g < 0
+            if g < 0:
+                why.append("매출이 줄었어요")
         for k in ("영업이익", "당기순이익"):
             if k in f:
                 x = f[k]
-                bits.append(f"{k} {x['word']}" + (f"({x['change']})" if x["change"] else ""))
-                warn = warn or x["word"] == "적자"
+                if x.get("growth") is not None and x["growth"] <= -30:
+                    bits.append(f"{k} {x['growth']}%")
+                    why.append(f"{k}이 크게 줄었어요")
+                else:
+                    bits.append(f"{k} {x['word']}" + (f"({x['change']})" if x["change"] else ""))
+                if x["word"] == "적자":
+                    why.append(f"{k}이 적자예요")
         if f.get("자본잠식"):
             bits.append("자본잠식")
-            warn = True
+            why.append("자본잠식 상태예요")
         elif f.get("부채비율") is not None:
             bits.append(f"부채비율 {f['부채비율']}%")
-            warn = warn or f["부채비율"] >= 200
-        add("실적", WARN if warn else OK,
-            f"{fin['this_label']}({fin['prev_label']} 대비): " + " · ".join(bits)
-            + (". 적자이거나 매출이 줄면 장외 가격이 기대만으로 형성됐을 수 있어요." if warn else "."),
+            if f["부채비율"] >= 200:
+                why.append("부채비율이 200% 이상이에요 (업종에 따라 원래 높을 수 있어 원문 확인 필요)")
+        note = (" → " + ", ".join(why) + ".") if why else "."
+        add("실적", WARN if why else OK,
+            f"{fin['this_label']}({fin['prev_label']} 대비): " + " · ".join(bits) + note,
             f"DART 재무: {fin['report']}({fin['basis']})", fin["url"])
 
     # 3) 지분 희석 (유상증자·전환사채 등)
