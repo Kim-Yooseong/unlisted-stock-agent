@@ -8,7 +8,7 @@ import streamlit as st
 import ai
 import dart
 import faq
-from utils import (PLATFORMS, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
+from utils import (PLATFORMS, fetch_financials, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, load_csv, load_faq, render_checklist, render_faq, show_disclaimer, stock_context)
 
 st.title("💬 AI 브리핑")
@@ -86,7 +86,9 @@ def run_pipeline(question: str) -> dict:
         # 구매 방법 질문: 플랫폼 차이(G7)와 사기 주의(R1) 가이드를 근거로 추가
         have = {f["id"] for f in guide_items}
         guide_items = guide_items + [f for f in load_faq() if f["id"] in ("G7", "R1") and f["id"] not in have]
-    result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS, stock=stock, faqs=guide_items)
+    fins, _ = fetch_financials(DART_KEY, corp["corp_code"])
+    result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS, stock=stock, faqs=guide_items,
+                       fins=fins)
     source = src2 if src2["type"] == "snapshot" else src
     # ⑥ 투자 전 체크리스트용: 질문 기간과 상관없이 최근 1년 공시로 판단 (규칙, 캐시 사용)
     year = disclosures if intent["days"] >= 365 else fetch_disclosures(DART_KEY, corp["corp_code"], 365)[0]
@@ -94,7 +96,7 @@ def run_pipeline(question: str) -> dict:
     name = company.get("corp_name", corp["corp_name"])
     if topic == "buy":
         result["notices"] = [ai.buy_guide(name, stock, PLATFORMS)] + result.get("notices", [])
-    return {"kind": "answer", "stock": stock, "check_briefing": check_briefing, "intent_by": intent_by, "corp_name": company.get("corp_name", corp["corp_name"]),
+    return {"kind": "answer", "stock": stock, "check_briefing": check_briefing, "fins": fins, "intent_by": intent_by, "corp_name": company.get("corp_name", corp["corp_name"]),
             "other_matches": len(matches) - 1, "source": source, **result}
 
 
@@ -209,14 +211,14 @@ def render(res: dict, key: str = "new"):
         st.caption("🧠 **AI 일반 설명** 표시 문장은 특정 기업이 아닌 일반 상식이라 출처 없이 허용했어요 "
                    "(숫자·회사 이름·권유는 넣을 수 없게 검증). 제도와 절차는 바뀔 수 있으니 플랫폼에서 꼭 확인하세요.")
     if res["evidence"]:
-        icon = {"C": "🏢", "S": "📰", "E": "📑", "P": "🏦", "F": "📚", "M": "💡"}
-        with st.expander(f"📎 근거 {len(res['evidence'])}건 (🏢 기업개황 · 📰 최근 이슈 · 📑 DART 공시 · 🏦 거래 플랫폼 · 📚 가이드 · 💡 공시 해석)"):
+        icon = {"C": "🏢", "S": "📰", "E": "📑", "P": "🏦", "F": "📚", "M": "💡", "K": "📊"}
+        with st.expander(f"📎 근거 {len(res['evidence'])}건 (🏢 기업개황 · 📰 최근 이슈 · 📊 재무 · 📑 DART 공시 · 🏦 거래 플랫폼 · 📚 가이드 · 💡 공시 해석)"):
             for e in res["evidence"]:
                 title = f"[{e['title']}]({e['url']})" if e.get("url") else e["title"]
                 date = f"{e['date']} · " if e.get("date") else ""
                 st.markdown(f"**[{num[e['id']]}]** {icon.get(e['id'][0], '')} {date}{title} · {e['category']}")
     if res.get("check_briefing"):
-        render_checklist(res.get("stock"), res["check_briefing"], "최근 1년")
+        render_checklist(res.get("stock"), res["check_briefing"], "최근 1년", res.get("fins"))
     explain_and_suggest(res, key)
 
 

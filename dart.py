@@ -373,6 +373,14 @@ def build_snapshot(folder: Path, created: str) -> dict:
         data = read(p)
         if data.get("status") == "000":
             snap["companies"].setdefault(code, {"company": {}, "list": []})["list"].extend(data.get("list", []))
+    for p in sorted(folder.glob("fin_*_*_*.json")):  # 재무 주요계정: fin_{고유번호}_{연도}_{보고서코드}.json
+        code = p.stem.split("_")[1]
+        data = read(p)
+        _, _, year, reprt = p.stem.split("_")
+        snap["has_financials"] = True
+        if data.get("status") == "000" and data.get("list"):
+            snap["companies"].setdefault(code, {"company": {}, "list": []}).setdefault("financials", []).append(
+                {"year": year, "reprt": reprt, "list": data["list"]})
     for entry in snap["companies"].values():
         entry["list"] = _dedupe(entry["list"])
     offers = []
@@ -415,6 +423,17 @@ def snapshot_disclosures(corp_code: str, days: int) -> list[dict] | None:
         return None
     since = (date.today() - timedelta(days=days)).strftime("%Y%m%d")
     return [d for d in entry["list"] if d.get("rcept_dt", "") >= since]
+
+
+def snapshot_financials(corp_code: str) -> list[dict] | None:
+    """저장 데이터의 재무 정보. 저장 데이터에 이 회사가 없으면 None, 재무 숫자가 없으면 빈 목록."""
+    import financials
+    snap = load_snapshot()
+    entry = (snap or {}).get("companies", {}).get(corp_code)
+    if entry is None or not snap.get("has_financials"):
+        return None  # 재무 정보를 받기 전에 만든 저장 데이터
+    parsed = [f for f in (financials.parse(x["list"], x["reprt"], x["year"]) for x in entry.get("financials", [])) if f]
+    return financials.pick(parsed)
 
 
 def snapshot_offerings(days: int) -> list[dict] | None:

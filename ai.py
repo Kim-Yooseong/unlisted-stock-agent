@@ -165,6 +165,13 @@ def build_evidence(briefing: dict, categories: list[str]) -> list[dict]:
             for i, d in enumerate(items[:MAX_EVIDENCE], start=1)]
 
 
+def build_fin_evidence(fins: list[dict] | None) -> list[dict]:
+    """DART 재무 주요계정 → K1, K2 (숫자는 계산된 문자열 그대로)"""
+    import financials
+    return [{"id": f"K{i}", "date": "", "category": f"재무(DART {f['report']})", "title": financials.describe(f),
+             "url": f["url"]} for i, f in enumerate(fins or [], start=1)]
+
+
 def build_context(company: dict, stock: dict | None = None, faqs: list[dict] | None = None) -> list[dict]:
     """
     공시 말고도 이미 모아 둔 '출처 있는' 자료를 근거로 만듭니다. (12/03 개선: AI 브리핑이 부실하다는 피드백)
@@ -290,7 +297,7 @@ def buy_guide(corp_name: str, stock: dict | None, platforms: list[dict]) -> str:
             "자세한 내용은 **투자 가이드** 메뉴의 '장외 거래 플랫폼은 무엇이 다른가요?'를 참고하세요.")
 
 
-def question_notices(question: str, briefing: dict) -> list[str]:
+def question_notices(question: str, briefing: dict, fins: list[dict] | None = None) -> list[str]:
     """
     AI가 근거만으로는 답할 수 없는 질문 유형에, 이유를 구체적으로 알려주는 안내문(규칙)을 만듭니다.
       - 의견·전망·매수 여부 → 의견은 드리지 않고 판단에 필요한 사실·의미를 정리한다고 안내
@@ -303,6 +310,8 @@ def question_notices(question: str, briefing: dict) -> list[str]:
                      "대신 판단에 필요한 사실과 그 사실이 뜻하는 점을 근거와 함께 정리했어요. "
                      "아래 **투자 전 체크리스트**도 함께 확인해 보세요.")
     asked = [k for k in METRICS if k.upper() in q]
+    if fins and set(asked) <= {"매출", "영업이익", "순이익"}:
+        asked = []  # 재무 숫자가 있으면 AI가 K 근거로 답하므로 안내 불필요
     if asked:
         names = ", ".join(METRICS[k][0] for k in asked)
         formulas = " · ".join(f"{METRICS[k][0]} = {METRICS[k][1]}" for k in asked if METRICS[k][1])
@@ -311,9 +320,24 @@ def question_notices(question: str, briefing: dict) -> list[str]:
         if needs_price:
             reasons.append("비상장 기업은 **거래소 주가가 없어요.** 장외 가격(Npay·서울거래·38 등)은 플랫폼마다 다르고, "
                            "이 서비스는 약관 때문에 장외 가격을 자동으로 모으지 않아요")
-        reasons.append("이 서비스는 아직 공시의 **목록(제목·날짜)만** 가져오고 재무제표 숫자(매출·순이익·EPS)는 가져오지 않아요")
-        if any(k in asked for k in ("PER", "EPS", "ROE")):
-            reasons.append("순이익이 **적자**인 회사는 PER이 음수가 되어 의미가 없어요. 이럴 땐 매출 성장률이나 PSR을 더 많이 봐요")
+        import financials
+        fin = (fins or [None])[-1]  # 가장 최신 보고서
+        ni = fin["values"].get("당기순이익", (None, None))[0] if fin else None
+        if fin and ni is not None:
+            if any(k in asked for k in ("PER", "EPS", "ROE")):
+                if ni < 0:
+                    reasons.append(f"DART 재무 기준 당기순이익이 **{financials.eok(ni)}(적자)**예요 ({fin['report']}). "
+                                   "순이익이 적자면 PER은 음수가 되어 **의미가 없어요.** 이럴 땐 매출 성장률이나 PSR을 더 많이 봐요")
+                else:
+                    reasons.append(f"순이익은 DART에서 확인돼요: **{financials.eok(ni)}** ({fin['report']}, {fin['this_label']}). "
+                                   "하지만 주가가 없어 PER은 계산할 수 없어요")
+            if not needs_price:
+                reasons.append(f"재무 숫자는 아래 답변과 공시 브리핑의 **재무 실적**에서 확인할 수 있어요 ({fin['report']})")
+        else:
+            reasons.append("이 회사는 사업·분기보고서를 내지 않아(감사보고서만 제출) **DART 재무 API로 숫자를 받을 수 없어요.** "
+                           "감사보고서 원문의 손익계산서에서 직접 확인해야 해요")
+            if any(k in asked for k in ("PER", "EPS", "ROE")):
+                reasons.append("순이익이 **적자**인 회사는 PER이 음수가 되어 의미가 없어요. 이럴 땐 매출 성장률이나 PSR을 더 많이 봐요")
         reports = [d for d in briefing.get("groups", {}).get("정기·감사 보고", [])]
         where = (f"가장 최근 보고서 [{reports[0]['report_nm'].strip()} ({reports[0]['date']})]({reports[0]['url']})의 "
                  "손익계산서·재무상태표에서 직접 확인할 수 있어요.") if reports else \
@@ -370,10 +394,10 @@ ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업 정보를 브�
 반드시 아래 [근거]와 [집계]에 있는 정보만 사용해서 사용자 질문에 한국어로 답해.
 
 근거 종류: C=기업개황(DART), S=최근 이슈(언론 보도), E=DART 공시, P=거래 플랫폼·주권(직접 확인), F=투자 가이드,
-          M=공시 해석(그 공시가 투자자에게 뜻하는 것)
+          M=공시 해석(그 공시가 투자자에게 뜻하는 것), K=재무 실적(DART 재무제표 주요계정)
 
 답변 순서 (질문이 특정 내용만 물으면 그 부분만 답해):
- ① 회사 소개 한 문장 (C, S) → ② 상장·투자 진행 상황 (S) → ③ 핵심 공시 (E, 중요한 것부터)
+ ① 회사 소개 한 문장 (C, S) → ② 실적 (K: 매출 증감, 흑자·적자) → ③ 상장·투자 진행 상황 (S) → ③-2 핵심 공시 (E, 중요한 것부터)
  → ④ 일반 투자자가 장외에서 살 수 있는지 (P) → ⑤ 주의할 점 (F, E)
  중요한 공시(E)를 말할 때는 해당하는 M을 함께 인용해 "이 공시는 ~을 뜻해요"처럼 의미를 한 문장으로 풀어 줘.
 
@@ -388,6 +412,7 @@ ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업 정보를 브�
 10. 근거가 없어도 되는 '일반 설명'(비상장 주식 구매 절차, 용어 뜻처럼 누구에게나 같은 상식)은 sources를 ["GENERAL"]로 쓰고 3문장까지 허용해.
     일반 설명에는 숫자(금액·세율·날짜·기간), 특정 회사 이름, 특정 회사에 대한 사실, 매수·매도 권유를 절대 넣지 마.
 9. 문장 안에 근거 번호(C1, E2, M1 등)나 "M1에 따르면" 같은 말을 쓰지 마. 번호는 sources에만 넣어.
+11. 재무 숫자(K)는 적힌 표기 그대로 써 (예: "1조 2,345억원", "+10.5%"). 반올림하거나 다른 단위로 바꾸지 마.
 8. PER·주가 같은 지표를 물으면 그 지표 얘기는 하지 말고, 대신 확인할 수 있는 사실(최근 정기·감사보고서 등)을 알려 줘.
 
 출력 형식(JSON): {{"sentences": [{{"text": "문장", "sources": ["C1", "E2"]}}]}}
@@ -403,7 +428,7 @@ FOCUS = {
     "buy": "구매 방법·구매 가능 여부. ④ 장외 구매(P, F)를 중심으로 쓰고, 일반적인 구매 절차는 일반 설명(GENERAL)으로 "
            "2~3문장 풀어 줘. 회사 소개는 한 문장 이하, 구매와 관계없는 공시는 쓰지 마. "
            "장외 등록 근거(P)가 없으면 '등록 여부를 확인하지 못했다'고 써.",
-    "opinion": "견해·전망. 의견 대신 중요한 사실(E, S, P)과 그 의미(M)를 정리해.",
+    "opinion": "견해·전망. 의견 대신 실적(K), 중요한 사실(E, S, P)과 그 의미(M)를 정리해.",
     "general": "일반 브리핑. 답변 순서를 따라.",
 }
 
@@ -520,7 +545,8 @@ def make_summary(briefing: dict, company: dict, days: int) -> dict:
 
 
 def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
-           api_key: str, models=None, stock: dict | None = None, faqs: list[dict] | None = None) -> dict:
+           api_key: str, models=None, stock: dict | None = None, faqs: list[dict] | None = None,
+           fins: list[dict] | None = None) -> dict:
     """
     DART 조회 결과로 답을 만듭니다.
     mode: 'ai'   → Gemini가 문장을 쓰고 검증을 통과함
@@ -534,10 +560,10 @@ def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
                         "title": "이 서비스의 종목 카드에 없는 기업이라 Npay·서울거래·K-OTC·38 등록 여부를 확인하지 않았음. "
                                  "각 플랫폼에서 기업 이름으로 직접 검색해야 함", "url": ""})
     disc_ev = build_evidence(briefing, intent["categories"])
-    evidence = context + disc_ev + build_meanings(disc_ev)
+    evidence = context + build_fin_evidence(fins) + disc_ev + build_meanings(disc_ev)
     summary = make_summary(briefing, company, intent["days"])
     result = {"briefing": briefing, "evidence": evidence, "context": context, "intent": intent, "dropped": [],
-              "notices": question_notices(question, briefing), "total_ai": 0}
+              "notices": question_notices(question, briefing, fins), "total_ai": 0}
 
     if not api_key:
         return {**result, "mode": "rule", "reason": "Gemini API 키가 없어 규칙 브리핑으로 답했어요."}

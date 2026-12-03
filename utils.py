@@ -100,6 +100,12 @@ def cached_recent_offerings(api_key: str, days: int) -> list[dict]:
     return dart.get_recent_offerings(api_key, days)
 
 
+@st.cache_data(ttl=60 * 60 * 6, show_spinner=False)
+def cached_financials(api_key: str, corp_code: str) -> list[dict]:
+    import financials
+    return financials.fetch_live(api_key, corp_code)
+
+
 # ----- 실시간 조회 → 실패하면 저장된 DART 데이터로 대체. (데이터, 출처 정보)를 돌려줌 -----
 def fetch_company(api_key: str, corp_code: str):
     return dart.with_fallback(lambda: cached_company_info(api_key, corp_code),
@@ -109,6 +115,15 @@ def fetch_company(api_key: str, corp_code: str):
 def fetch_disclosures(api_key: str, corp_code: str, days: int):
     return dart.with_fallback(lambda: cached_disclosures(api_key, corp_code, days),
                               lambda: dart.snapshot_disclosures(corp_code, days))
+
+
+def fetch_financials(api_key: str, corp_code: str):
+    """재무 주요계정 (실시간 → 저장 데이터). 숫자가 없으면 빈 목록."""
+    try:
+        return dart.with_fallback(lambda: cached_financials(api_key, corp_code),
+                                  lambda: dart.snapshot_financials(corp_code))
+    except dart.DartError:
+        return [], {"type": "none"}
 
 
 def fetch_offerings(api_key: str, days: int):
@@ -226,10 +241,10 @@ def coming_soon(title: str, icon: str, items: list[str]):
     show_disclaimer()
 
 
-def render_checklist(stock: dict | None, briefing: dict, period: str):
+def render_checklist(stock: dict | None, briefing: dict, period: str, fins: list[dict] | None = None):
     """🧭 투자 전 체크리스트 + 상장 진행 단계 (AI 브리핑·공시 브리핑 공용)"""
     import checklist
-    items = checklist.build_checklist(stock, briefing, period)
+    items = checklist.build_checklist(stock, briefing, period, fins)
     step, basis = checklist.ipo_stage(stock, briefing.get("groups", {}))
     with st.container(border=True):
         st.markdown(f"**🧭 투자 전 체크리스트** · {checklist.summary(items)}")
@@ -246,3 +261,38 @@ def render_checklist(stock: dict | None, briefing: dict, period: str):
                         + (f"  \n<span style='font-size:.85em;opacity:.7'>근거: {basis_txt}</span>" if basis_txt else ""),
                         unsafe_allow_html=True)
         st.caption("규칙으로 판단한 결과예요 (AI 아님). 매수·매도 추천이 아니라 투자 전에 확인할 점이에요.")
+
+
+def render_financials(fins: list[dict], src: dict, reports_note: str = ""):
+    """📊 재무 실적 표 (DART 주요계정). 숫자가 없으면 이유를 안내."""
+    import financials
+    with st.container(border=True):
+        st.markdown("#### 📊 재무 실적 (DART 재무제표 주요계정)")
+        if not fins and src.get("type") == "none":
+            st.info("재무 정보를 불러오지 못했어요. DART 실시간 연결이 안 되고, 저장 데이터에도 아직 재무 숫자가 없어요. "
+                    + (reports_note or ""))
+            return
+        if not fins:
+            st.info("이 회사는 사업·분기보고서를 내지 않아(감사보고서만 제출) DART 재무 API로 숫자를 받을 수 없어요. "
+                    + (reports_note or "감사보고서 원문의 손익계산서에서 직접 확인해 주세요."))
+            return
+        for fin in fins:
+            f = financials.facts(fin)
+            st.markdown(f"**[{fin['report']}]({fin['url']})** · {fin['basis']} 기준 · {fin['this_label']} vs {fin['prev_label']}")
+            cols = st.columns(4)
+            if "매출액" in f:
+                m = f["매출액"]
+                cols[0].metric("매출액", financials.eok(m["cur"]),
+                               f"{m['growth']:+}%" if m["growth"] is not None else None)
+            for col, k in zip(cols[1:3], ("영업이익", "당기순이익")):
+                if k in f:
+                    x = f[k]
+                    col.metric(k, financials.eok(x["cur"]), x["change"] or x["word"],
+                               delta_color="normal" if x["cur"] is None or x["cur"] >= 0 else "inverse")
+            if f.get("자본잠식"):
+                cols[3].metric("부채비율", "자본잠식")
+            elif f.get("부채비율") is not None:
+                cols[3].metric("부채비율", f"{f['부채비율']}%")
+        label = dart.source_label(src) if src.get("type") in ("live", "snapshot") else ""
+        st.caption(f"출처: 금융감독원 DART 단일회사 주요계정 API · {label} · 성장률·부채비율은 앱이 계산한 값이에요. "
+                   "금액은 억원 단위로 반올림했어요.")

@@ -51,7 +51,7 @@ def _latest(items: list[dict]) -> str:
     return f"{d.get('report_nm', '').strip()} ({d['date']})"
 
 
-def build_checklist(stock: dict | None, briefing: dict, period: str) -> list[dict]:
+def build_checklist(stock: dict | None, briefing: dict, period: str, fins: list[dict] | None = None) -> list[dict]:
     """
     체크리스트 항목 목록. 항목: {topic, status(ok/warn/info), text, basis, url}
     briefing 은 dart.build_briefing 결과, period 는 '최근 1년' 같은 조회 기간.
@@ -95,6 +95,32 @@ def build_checklist(stock: dict | None, briefing: dict, period: str) -> list[dic
     else:
         add("재무 정보", WARN, f"{period} 동안 감사보고서·정기보고서가 없어요. "
             "실적을 확인할 근거가 부족하니 가격만 보고 판단하지 마세요.", "DART 공시 목록")
+
+    # 2-1) 실적 (DART 재무 주요계정이 있을 때)
+    if fins:
+        import financials
+        fin = fins[-1]
+        f = financials.facts(fin)
+        bits, warn = [], False
+        if "매출액" in f and f["매출액"]["growth"] is not None:
+            g = f["매출액"]["growth"]
+            bits.append(f"매출 {'+' if g >= 0 else ''}{g}%")
+            warn = warn or g < 0
+        for k in ("영업이익", "당기순이익"):
+            if k in f:
+                x = f[k]
+                bits.append(f"{k} {x['word']}" + (f"({x['change']})" if x["change"] else ""))
+                warn = warn or x["word"] == "적자"
+        if f.get("자본잠식"):
+            bits.append("자본잠식")
+            warn = True
+        elif f.get("부채비율") is not None:
+            bits.append(f"부채비율 {f['부채비율']}%")
+            warn = warn or f["부채비율"] >= 200
+        add("실적", WARN if warn else OK,
+            f"{fin['this_label']}({fin['prev_label']} 대비): " + " · ".join(bits)
+            + (". 적자이거나 매출이 줄면 장외 가격이 기대만으로 형성됐을 수 있어요." if warn else "."),
+            f"DART 재무: {fin['report']}({fin['basis']})", fin["url"])
 
     # 3) 지분 희석 (유상증자·전환사채 등)
     dil = groups.get("자금조달·지분 희석", [])
