@@ -1,3 +1,4 @@
+import dart
 """
 AI 브리핑 모듈 테스트 (Gemini 대신 가짜 응답 사용)
 """
@@ -180,3 +181,44 @@ def test_answer_uses_context_evidence(monkeypatch):
 def test_rule_mode_keeps_context():
     r = ai.answer("구다이글로벌", {"corp_name": "구다이글로벌"}, [], INTENT, "", stock=STOCK, faqs=FAQ)
     assert r["mode"] == "rule" and [c["id"] for c in r["context"]] == ["C1", "S1", "P1", "F1"]
+
+
+# ----- 12/03: 공시 해석(M) · 질문 유형 안내 -----
+def _kurly():
+    disc = [{"report_nm": "주요사항보고서(주식교환ㆍ이전결정)", "rcept_dt": "20261002", "rcept_no": "1"},
+            {"report_nm": "주요사항보고서(유상증자결정)", "rcept_dt": "20260506", "rcept_no": "2"},
+            {"report_nm": "분기보고서 (2026.09)", "rcept_dt": "20261110", "rcept_no": "3"}]
+    return {"corp_name": "주식회사 컬리"}, disc
+
+
+def test_meanings_follow_cited_disclosures():
+    company, disc = _kurly()
+    b = dart.build_briefing(company, disc, 365)
+    m = ai.build_meanings(ai.build_evidence(b, []))
+    labels = " ".join(x["title"] for x in m)
+    assert "주식교환" in labels and "유상증자" in labels and "정기보고서" in labels
+    assert all(x["id"].startswith("M") for x in m)
+    assert not any(ch.isdigit() for x in m for ch in x["title"])  # 해석 문구에는 숫자가 없어야 검증과 충돌 안 함
+
+
+def test_meaning_sentence_passes_validation():
+    company, disc = _kurly()
+    res = ai.answer("컬리 견해", company, disc, {"company": "컬리", "days": 365, "categories": []}, "")
+    ev = res["evidence"]
+    e = next(x for x in ev if "주식교환" in x["title"])
+    m = next(x for x in ev if x["id"].startswith("M") and "주식교환" in x["title"])
+    ok, dropped = ai.validate_sentences(
+        [{"text": f"{e['date']}에 주식교환·이전결정 공시가 있었고, 이는 지배구조를 바꾸는 절차예요.",
+          "sources": [e["id"], m["id"]]},
+         {"text": "앞으로 주가가 오를 거예요.", "sources": []}],
+        ev, ai.make_summary(res["briefing"], company, 365))
+    assert len(ok) == 1 and len(dropped) == 1
+
+
+def test_opinion_and_metric_notices():
+    company, disc = _kurly()
+    b = dart.build_briefing(company, disc, 365)
+    assert any("투자 의견" in n for n in ai.question_notices("컬리에 대한 견해를 말해봐", b))
+    per = ai.question_notices("컬리의 현 PER 값이 얼마야?", b)
+    assert len(per) == 1 and "주가가 없어요" in per[0] and "적자" in per[0] and "분기보고서" in per[0]
+    assert ai.question_notices("컬리 공시 요약해줘", b) == []

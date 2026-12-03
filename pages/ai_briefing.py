@@ -23,6 +23,18 @@ c1, c2 = st.columns(2)
 c1.caption("🟢 DART 자동 조회 연결됨" if DART_KEY else "⚪ DART 키 없음")
 c2.caption("🤖 Gemini 연결됨 (문장 구성)" if GEMINI_KEY else "📏 Gemini 키 없음 → 규칙 브리핑으로 답해요")
 
+with st.expander("🛡️ 안전한 답변을 위한 규칙과 그 한계", expanded=False):
+    st.markdown(
+        "**AI 답변이 지켜야 하는 규칙**\n"
+        "- 문장마다 근거(🏢 기업개황 · 📑 DART 공시 · 📰 언론 보도 · 🏦 거래 플랫폼 · 📚 가이드 · 💡 공시 해석 규칙)를 붙여야 해요.\n"
+        "- 근거에 없는 내용·숫자, 의견, 매수·매도 추천은 **검증 단계에서 자동으로 지워져요.**\n"
+        "- 검증을 통과한 문장이 없거나 AI가 응답하지 않으면 **규칙 브리핑**으로 대신 답해요.\n\n"
+        "**그래서 생기는 한계**\n"
+        "- \"견해를 말해줘\"처럼 의견을 물어도 **의견은 드리지 않고**, 사실과 그 사실이 뜻하는 점(공시 해석 규칙)까지만 답해요.\n"
+        "- PER·주가·매출처럼 **근거에 없는 숫자는 답할 수 없어요.** 비상장 기업은 거래소 주가가 없고, "
+        "이 서비스는 아직 재무제표 숫자를 가져오지 않기 때문이에요. 이때는 왜 알 수 없는지와 어디서 확인할 수 있는지를 안내해요.\n"
+        "- 정확성을 위해 답할 수 있는 범위를 좁힌 설계예요. 대신 틀린 정보나 지어낸 숫자가 나오지 않아요.")
+
 if not DART_KEY:
     st.error("DART API 키가 있어야 AI 브리핑을 할 수 있어요.")
     show_disclaimer()
@@ -101,6 +113,8 @@ def render(res: dict):
     src = res.get("source", {"type": "live"})
     if src["type"] == "snapshot":
         st.warning(dart.source_label(src))
+    for n in res.get("notices", []):
+        st.info(n)
     ev = {e["id"]: e for e in res["evidence"]}
     num = {e["id"]: i for i, e in enumerate(res["evidence"], start=1)}
 
@@ -110,7 +124,11 @@ def render(res: dict):
 
     if res["mode"] == "ai":
         st.caption("🤖 문장 구성: Gemini · 📑 사실: DART" + (" (저장 데이터)" if src["type"] == "snapshot" else "")
-                   + " · 종목 정보 · 투자 가이드 · ✅ 근거 검증 통과")
+                   + " · 종목 정보 · 투자 가이드")
+        total, kept = res.get("total_ai", 0), len(res["sentences"])
+        if total:
+            st.caption(f"🛡️ 근거 검증: AI가 쓴 문장 {total}개 중 **{kept}개 통과**"
+                       + (f", {total - kept}개는 근거가 없어 삭제" if total > kept else " (모두 근거 있음)"))
         for s in res["sentences"]:
             refs = " ".join(ref(x) for x in s["sources"] if x in ev)
             tag = " `집계`" if s["summary"] and not s["sources"] else ""
@@ -129,8 +147,8 @@ def render(res: dict):
                 st.markdown(f"- ❓ **알아둘 점**: {c['title'].split(' → ')[0]} → 투자 가이드 참고")
 
     if res["evidence"]:
-        icon = {"C": "🏢", "S": "📰", "E": "📑", "P": "🏦", "F": "📚"}
-        with st.expander(f"📎 근거 {len(res['evidence'])}건 (🏢 기업개황 · 📰 최근 이슈 · 📑 DART 공시 · 🏦 거래 플랫폼 · 📚 가이드)"):
+        icon = {"C": "🏢", "S": "📰", "E": "📑", "P": "🏦", "F": "📚", "M": "💡"}
+        with st.expander(f"📎 근거 {len(res['evidence'])}건 (🏢 기업개황 · 📰 최근 이슈 · 📑 DART 공시 · 🏦 거래 플랫폼 · 📚 가이드 · 💡 공시 해석)"):
             for e in res["evidence"]:
                 title = f"[{e['title']}]({e['url']})" if e.get("url") else e["title"]
                 date = f"{e['date']} · " if e.get("date") else ""
@@ -157,8 +175,8 @@ with st.container(border=True):
     if asked and typed.strip():
         st.session_state["queued_question"] = typed.strip()
     st.markdown("**💡 예시 질문** · 누르면 새 대화로 바로 시작해요")
-    examples = ["컬리 최근 1년 공시 요약해줘", "구다이글로벌 지금 살 수 있어?",
-                "리벨리온 상장 준비 상황 알려줘", "비통일 주권이면 왜 못 사?"]
+    examples = ["컬리에 대한 견해를 말해줘", "구다이글로벌 지금 살 수 있어?",
+                "컬리 PER 알려줘", "비통일 주권이면 왜 못 사?"]
     cols = st.columns(len(examples))
     for col, ex in zip(cols, examples):
         if col.button(ex, use_container_width=True):

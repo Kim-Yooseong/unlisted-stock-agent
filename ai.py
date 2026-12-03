@@ -186,17 +186,112 @@ def build_context(company: dict, stock: dict | None = None, faqs: list[dict] | N
     return ctx
 
 
+# 공시 제목 키워드 → 투자자에게 뜻하는 것 (앱이 정한 해석 규칙, 숫자 없음)
+# (12/03 개선: "견해를 말해봐"에도 공시 나열만 나와, 사실은 그대로 두고 '의미'를 근거 있는 문장으로 쓰게 함)
+MEANINGS = [
+    (("주식교환", "주식이전"), "주식교환·이전 결정",
+     "회사가 다른 회사와 주식을 맞바꾸거나 지주회사를 세우는 등 지배구조를 바꾸는 절차예요. "
+     "기존 주주가 어떤 회사 주식을 얼마의 비율로 받게 되는지 원문에서 확인해야 해요."),
+    (("합병",), "합병",
+     "두 회사가 하나로 합쳐지는 절차예요. 합병 비율에 따라 기존 주식의 가치가 달라질 수 있어요."),
+    (("분할",), "분할",
+     "회사를 나누는 절차예요. 어떤 사업이 어느 회사로 가는지, 주주가 받는 주식이 무엇인지 확인해야 해요."),
+    (("유상증자",), "유상증자",
+     "새 주식을 발행해 돈을 모으는 거예요. 주식 수가 늘어 기존 주주 지분이 희석될 수 있고, "
+     "발행가격은 회사가 스스로 매긴 가치의 단서가 돼요."),
+    (("전환사채", "신주인수권부사채", "교환사채"), "주식으로 바뀔 수 있는 사채",
+     "나중에 주식으로 바뀔 수 있는 빚이에요. 전환되면 주식 수가 늘어 지분이 희석될 수 있어요."),
+    (("증권신고서(지분증권)", "투자설명서"), "증권신고서(지분증권)",
+     "공모로 주식을 팔기 위한 서류예요. 상장이나 공모가 가까워졌다는 신호이고, 공모가 산정 근거가 들어 있어요."),
+    (("최대주주",), "최대주주 변경",
+     "회사를 지배하는 주주가 바뀌는 공시예요. 경영 방향이 달라질 수 있어요."),
+    (("감사보고서",), "감사보고서",
+     "외부 회계법인이 재무제표를 검토한 보고서예요. 매출·이익·부채와 감사의견을 확인할 수 있는 핵심 자료예요."),
+    (("사업보고서", "반기보고서", "분기보고서"), "정기보고서",
+     "회사가 정기적으로 내는 실적 보고서예요. 매출과 이익이 늘고 있는지 확인할 수 있어요."),
+    (("소송", "횡령", "배임", "회생", "파산", "부도"), "위험 공시",
+     "회사 경영에 큰 영향을 줄 수 있는 사건이에요. 금액과 진행 상황을 원문에서 꼭 확인해야 해요."),
+]
+
+
+def build_meanings(evidence: list[dict]) -> list[dict]:
+    """근거로 들어간 공시(E)에 해당하는 해석 규칙만 M1, M2...로 만듭니다."""
+    out, seen = [], set()
+    for e in evidence:
+        if not e["id"].startswith("E"):
+            continue
+        for keys, label, text in MEANINGS:
+            if label not in seen and any(k in e["title"] for k in keys):
+                seen.add(label)
+                out.append({"id": f"M{len(out) + 1}", "date": "", "category": "공시 해석(앱 규칙)",
+                            "title": f"{label}: {text}", "url": ""})
+                break
+    return out
+
+
+_OPINION = re.compile(r"견해|의견|어때|어떻게 생각|전망|살까|사도 ?돼|사야|투자해도|괜찮|추천|매수|매도|팔까|오를까|좋은 ?회사")
+METRICS = {
+    "PER": ("PER(주가수익비율)", "주가 ÷ 주당순이익(EPS)", "주가와 순이익"),
+    "PBR": ("PBR(주가순자산비율)", "주가 ÷ 주당순자산(BPS)", "주가와 순자산"),
+    "PSR": ("PSR(주가매출비율)", "시가총액 ÷ 매출", "주가와 매출"),
+    "EPS": ("EPS(주당순이익)", "순이익 ÷ 주식 수", "순이익"),
+    "ROE": ("ROE(자기자본이익률)", "순이익 ÷ 자기자본", "순이익과 자기자본"),
+    "시가총액": ("시가총액", "주가 × 주식 수", "주가"),
+    "주가": ("주가·장외 가격", "", "주가"),
+    "목표가": ("목표 주가", "", "주가"),
+    "매출": ("매출", "", "재무제표 숫자"),
+    "영업이익": ("영업이익", "", "재무제표 숫자"),
+    "순이익": ("순이익", "", "재무제표 숫자"),
+}
+
+
+def question_notices(question: str, briefing: dict) -> list[str]:
+    """
+    AI가 근거만으로는 답할 수 없는 질문 유형에, 이유를 구체적으로 알려주는 안내문(규칙)을 만듭니다.
+      - 의견·전망·매수 여부 → 의견은 드리지 않고 판단에 필요한 사실·의미를 정리한다고 안내
+      - PER·주가 같은 지표 → 왜 계산할 수 없는지(주가 없음 / 재무 숫자 미수집 / 적자면 의미 없음)
+    """
+    q = question.upper()
+    notes = []
+    if _OPINION.search(question):
+        notes.append("🙅 **투자 의견(사라·팔아라)이나 주가 전망은 드리지 않아요.** "
+                     "대신 판단에 필요한 사실과 그 사실이 뜻하는 점을 근거와 함께 정리했어요. "
+                     "아래 **투자 전 체크리스트**도 함께 확인해 보세요.")
+    asked = [k for k in METRICS if k.upper() in q]
+    if asked:
+        names = ", ".join(METRICS[k][0] for k in asked)
+        formulas = " · ".join(f"{METRICS[k][0]} = {METRICS[k][1]}" for k in asked if METRICS[k][1])
+        needs_price = any("주가" in METRICS[k][2] for k in asked)
+        reasons = []
+        if needs_price:
+            reasons.append("비상장 기업은 **거래소 주가가 없어요.** 장외 가격(Npay·서울거래·38 등)은 플랫폼마다 다르고, "
+                           "이 서비스는 약관 때문에 장외 가격을 자동으로 모으지 않아요")
+        reasons.append("이 서비스는 아직 공시의 **목록(제목·날짜)만** 가져오고 재무제표 숫자(매출·순이익·EPS)는 가져오지 않아요")
+        if any(k in asked for k in ("PER", "EPS", "ROE")):
+            reasons.append("순이익이 **적자**인 회사는 PER이 음수가 되어 의미가 없어요. 이럴 땐 매출 성장률이나 PSR을 더 많이 봐요")
+        reports = [d for d in briefing.get("groups", {}).get("정기·감사 보고", [])]
+        where = (f"가장 최근 보고서 [{reports[0]['report_nm'].strip()} ({reports[0]['date']})]({reports[0]['url']})의 "
+                 "손익계산서·재무상태표에서 직접 확인할 수 있어요.") if reports else \
+                "이 기간에는 감사보고서·정기보고서가 없어 재무 숫자를 확인할 공시도 없어요."
+        notes.append(f"📐 **{names}은(는) 지금 계산해 드릴 수 없어요.** "
+                     + (f"({formulas}) " if formulas else "")
+                     + "".join(f"\n- {r}" for r in reasons) + f"\n- 대신: {where}")
+    return notes
+
+
 # ---------------------------------------------------------------------------
 # ③ 답변 문장 구성 (Gemini)
 # ---------------------------------------------------------------------------
 ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업 정보를 브리핑하는 작성자야.
 반드시 아래 [근거]와 [집계]에 있는 정보만 사용해서 사용자 질문에 한국어로 답해.
 
-근거 종류: C=기업개황(DART), S=최근 이슈(언론 보도), E=DART 공시, P=거래 플랫폼·주권(직접 확인), F=투자 가이드
+근거 종류: C=기업개황(DART), S=최근 이슈(언론 보도), E=DART 공시, P=거래 플랫폼·주권(직접 확인), F=투자 가이드,
+          M=공시 해석(그 공시가 투자자에게 뜻하는 것)
 
 답변 순서 (질문이 특정 내용만 물으면 그 부분만 답해):
  ① 회사 소개 한 문장 (C, S) → ② 상장·투자 진행 상황 (S) → ③ 핵심 공시 (E, 중요한 것부터)
  → ④ 일반 투자자가 장외에서 살 수 있는지 (P) → ⑤ 주의할 점 (F, E)
+ 중요한 공시(E)를 말할 때는 해당하는 M을 함께 인용해 "이 공시는 ~을 뜻해요"처럼 의미를 한 문장으로 풀어 줘.
 
 규칙:
 1. 모든 문장의 sources에 근거 번호(C1, S1, E1, P1, F1...)를 1개 이상 넣어. [집계]만 근거로 하는 문장은 1개까지만 쓰고 sources는 ["SUMMARY"].
@@ -205,6 +300,8 @@ ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업 정보를 브�
 4. 매수·매도 권유, 주가 예측, "좋은 투자처" 같은 평가는 하지 마.
 5. 4~7문장, 쉬운 말로. 정보가 없는 문장은 쓰지 마.
 6. 언론 보도(S)는 "보도에 따르면"처럼 출처 성격을 드러내.
+7. 견해·전망·매수 여부를 물어도 의견 대신 사실(E, S, P)과 그 의미(M)로 답해. "근거에 정보가 없다"는 문장은 쓰지 마 (앱이 따로 안내해).
+8. PER·주가 같은 지표를 물으면 그 지표 얘기는 하지 말고, 대신 확인할 수 있는 사실(최근 정기·감사보고서 등)을 알려 줘.
 
 출력 형식(JSON): {{"sentences": [{{"text": "문장", "sources": ["C1", "E2"]}}]}}
 
@@ -300,9 +397,11 @@ def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
     """
     briefing = dart.build_briefing(company, disclosures, intent["days"])
     context = build_context(company, stock, faqs)
-    evidence = context + build_evidence(briefing, intent["categories"])
+    disc_ev = build_evidence(briefing, intent["categories"])
+    evidence = context + disc_ev + build_meanings(disc_ev)
     summary = make_summary(briefing, company, intent["days"])
-    result = {"briefing": briefing, "evidence": evidence, "context": context, "intent": intent, "dropped": []}
+    result = {"briefing": briefing, "evidence": evidence, "context": context, "intent": intent, "dropped": [],
+              "notices": question_notices(question, briefing), "total_ai": 0}
 
     if not api_key:
         return {**result, "mode": "rule", "reason": "Gemini API 키가 없어 규칙 브리핑으로 답했어요."}
@@ -313,6 +412,7 @@ def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
 
     passed, dropped = validate_sentences(sentences, evidence, summary)
     result["dropped"] = dropped
+    result["total_ai"] = len([x for x in sentences if str(x.get("text", "")).strip()])
     if not passed:
         return {**result, "mode": "rule", "reason": "AI 문장이 근거 검증을 통과하지 못해 규칙 브리핑으로 답했어요."}
     if evidence and not any(p["sources"] for p in passed):
