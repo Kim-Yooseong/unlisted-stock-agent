@@ -46,6 +46,8 @@ for pair in rows:
             st.markdown(f"**{s['한줄소개']}**")
             st.markdown(f"📌 {s['최근이슈']}")
             st.markdown(f"🏦 거래 플랫폼: {platform_text(s)}")
+            if s.get("플랫폼비고"):
+                st.caption(f"ℹ️ {s['플랫폼비고']}")
             if s.get("주권구분") == "통일 주권":
                 st.markdown("🔐 주권: **통일 주권** · 증권사 계좌로 장외 거래할 수 있는 형태예요")
             elif s.get("주권구분") == "비통일 주권":
