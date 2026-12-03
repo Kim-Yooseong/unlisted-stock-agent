@@ -144,3 +144,39 @@ def test_period_words_allowed_in_summary_sentence():
     summary = ai.make_summary(b, COMPANY, 365)
     passed, _ = ai.validate_sentences([{"text": "최근 1년간 공시는 3건이에요.", "sources": ["SUMMARY"]}], [], summary)
     assert len(passed) == 1
+
+
+# ---------- 근거 확장 (12/03: 기업개황·최근 이슈·거래 플랫폼·가이드) ----------
+STOCK = {"기업": "구다이글로벌", "한줄소개": "K뷰티 브랜드 운영", "단계": "코스피 예비심사 청구",
+         "최근이슈": "11/13 코스피 상장예비심사 신청서 제출", "출처명": "더팩트(11/16)", "출처URL": "https://example.com/a",
+         "확인일": "2026-11-29", "거래플랫폼": "Npay 비상장, 서울거래 비상장", "주권구분": "통일 주권",
+         "플랫폼비고": "Npay 전문종목(전문투자자만 거래)", "플랫폼확인일": "2026-12-03", "플랫폼확인방법": "직접 확인"}
+FAQ = [{"질문": "'전문종목'은 왜 일반인이 못 사요?", "답변": "공시 의무가 없어 전문투자자만 거래해요.",
+        "출처명": "Npay 운영정책", "출처URL": "https://example.com/p", "확인일": "2026-12-03"}]
+
+
+def test_build_context_items():
+    ctx = ai.build_context({"corp_name": "주식회사 구다이글로벌", "ceo_nm": "천주혁", "est_dt": "20161220", "corp_cls": "E"},
+                           STOCK, FAQ)
+    assert [c["id"] for c in ctx] == ["C1", "S1", "P1", "F1"]
+    assert "설립 2016.12.20" in ctx[0]["title"] and "비상장" in ctx[0]["title"]
+    assert "11/13" in ctx[1]["title"] and "Npay 전문종목" in ctx[2]["title"]
+
+
+def test_answer_uses_context_evidence(monkeypatch):
+    gemini_returns(monkeypatch, [{"sentences": [
+        {"text": "구다이글로벌은 2016.12.20에 설립된 비상장 K뷰티 회사예요.", "sources": ["C1", "S1"]},
+        {"text": "보도에 따르면 11/13 코스피 상장예비심사 신청서를 냈어요.", "sources": ["S1"]},
+        {"text": "Npay 비상장에서는 전문종목이라 일반 투자자는 새로 살 수 없어요.", "sources": ["P1", "F1"]},
+        {"text": "공모가는 3만 원으로 예상돼요.", "sources": ["S1"]},   # 근거에 없는 숫자 → 제거
+    ]}])
+    company = {"corp_name": "주식회사 구다이글로벌", "est_dt": "20161220", "corp_cls": "E"}
+    r = ai.answer("구다이글로벌 지금 살 수 있어?", company, DISCLOSURES, {**INTENT, "categories": []}, "KEY",
+                  stock=STOCK, faqs=FAQ)
+    assert r["mode"] == "ai" and len(r["sentences"]) == 3 and len(r["dropped"]) == 1
+    assert [e["id"] for e in r["evidence"]][:4] == ["C1", "S1", "P1", "F1"]
+
+
+def test_rule_mode_keeps_context():
+    r = ai.answer("구다이글로벌", {"corp_name": "구다이글로벌"}, [], INTENT, "", stock=STOCK, faqs=FAQ)
+    assert r["mode"] == "rule" and [c["id"] for c in r["context"]] == ["C1", "S1", "P1", "F1"]

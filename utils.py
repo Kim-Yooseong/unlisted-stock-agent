@@ -167,6 +167,38 @@ def load_faq() -> list[dict]:
     return load_csv("guide_faq.csv").fillna("").astype(str).to_dict("records")
 
 
+def why_faq(stock: dict):
+    """일반 투자자가 사기 어려운 이유를 설명하는 가이드 FAQ 번호와 버튼 문구 (종목 카드·AI 브리핑 공용)"""
+    note = stock.get("플랫폼비고", "")
+    if stock.get("주권구분") == "비통일 주권":
+        return "G2", "비통일 주권이면 왜 사기 어려워요?"
+    if "모두 미등록" in note:
+        return "G5", "장외에서 못 사면 어떻게 해요?"
+    if "전문종목" in note:
+        return "G3", "전문종목은 왜 일반인이 못 사요?"
+    return None
+
+
+def stock_context(corp_code: str, corp_name: str):
+    """종목 카드 기업이면 그 행(dict)과 관련 가이드 FAQ 목록을 돌려줍니다."""
+    stocks = load_csv("stocks.csv").fillna("").astype(str)
+    stocks["DART고유번호"] = stocks["DART고유번호"].str.zfill(8)
+    match = stocks[stocks["DART고유번호"] == str(corp_code)]
+    if match.empty:
+        match = stocks[stocks["기업"] == corp_name]
+    if match.empty:
+        return None, []
+    row = match.iloc[0].to_dict()
+    faqs = load_faq()
+    picked = []
+    why = why_faq(row)
+    if why:
+        picked.append(next(f for f in faqs if f["id"] == why[0]))
+    if "예비심사" in row.get("단계", "") or "IPO" in row.get("단계", ""):
+        picked.append(next(f for f in faqs if f["id"] == "R2"))  # 상장 후 보호예수 해제
+    return row, picked
+
+
 def render_faq(item: dict, expanded: bool = False):
     """FAQ 한 개를 펼침 상자로 보여줍니다. (답변 · 확인할 점 · 출처·확인일)"""
     with st.expander(f"**Q. {item['질문']}**", expanded=expanded):

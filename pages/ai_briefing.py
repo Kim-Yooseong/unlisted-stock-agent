@@ -9,7 +9,7 @@ import ai
 import dart
 import faq
 from utils import (cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
-                   get_secret, load_csv, load_faq, render_faq, show_disclaimer)
+                   get_secret, load_csv, load_faq, render_faq, show_disclaimer, stock_context)
 
 st.title("💬 AI 브리핑")
 st.caption("궁금한 비상장 기업에 대해 물어보세요. AI는 질문을 이해하고 문장을 쓰는 일만 하고, "
@@ -65,8 +65,9 @@ def run_pipeline(question: str) -> dict:
     except dart.DartError as e:
         return {"kind": "error", "text": f"{e}\n\n" + "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 14개 기업과 컬리는 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."}
 
-    # ③④⑤ 문장 구성·검증·대체
-    result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS)
+    # ③④⑤ 문장 구성·검증·대체 — 종목 카드 기업이면 최근 이슈·거래 플랫폼·가이드도 근거로 넘김
+    stock, guide_items = stock_context(corp["corp_code"], corp["corp_name"])
+    result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS, stock=stock, faqs=guide_items)
     source = src2 if src2["type"] == "snapshot" else src
     return {"kind": "answer", "intent_by": intent_by, "corp_name": company.get("corp_name", corp["corp_name"]),
             "other_matches": len(matches) - 1, "source": source, **result}
@@ -98,10 +99,17 @@ def render(res: dict):
     if src["type"] == "snapshot":
         st.warning(dart.source_label(src))
     ev = {e["id"]: e for e in res["evidence"]}
+    num = {e["id"]: i for i, e in enumerate(res["evidence"], start=1)}
+
+    def ref(x):
+        e = ev[x]
+        return f"[[{num[x]}]]({e['url']})" if e.get("url") else f"[{num[x]}]"
+
     if res["mode"] == "ai":
-        st.caption("🤖 문장 구성: Gemini · 📑 사실: DART" + (" (저장 데이터)" if src["type"] == "snapshot" else "") + " · ✅ 근거 검증 통과")
+        st.caption("🤖 문장 구성: Gemini · 📑 사실: DART" + (" (저장 데이터)" if src["type"] == "snapshot" else "")
+                   + " · 종목 정보 · 투자 가이드 · ✅ 근거 검증 통과")
         for s in res["sentences"]:
-            refs = " ".join(f"[[{x[1:]}]]({ev[x]['url']})" for x in s["sources"])
+            refs = " ".join(ref(x) for x in s["sources"] if x in ev)
             tag = " `집계`" if s["summary"] and not s["sources"] else ""
             st.markdown(f"- {s['text']} {refs}{tag}")
     else:
@@ -109,11 +117,21 @@ def render(res: dict):
         st.markdown(f"**{res['briefing']['headline']}**")
         for p in res["briefing"]["points"]:
             st.markdown(f"- {p}")
+        for c in res.get("context", []):  # 규칙 브리핑에도 최근 이슈·거래 플랫폼·주의할 점을 함께 보여줌
+            if c["id"] == "S1":
+                st.markdown(f"- 📌 **최근 이슈**: {c['title']} ({c['category']}, {c['date']})")
+            elif c["id"] == "P1":
+                st.markdown(f"- 🏦 **장외 거래**: {c['title']} ({c['category']}, {c['date']})")
+            elif c["id"].startswith("F"):
+                st.markdown(f"- ❓ **알아둘 점**: {c['title'].split(' → ')[0]} → 투자 가이드 참고")
 
     if res["evidence"]:
-        with st.expander(f"📑 근거 공시 {len(res['evidence'])}건 (DART 원문)"):
+        icon = {"C": "🏢", "S": "📰", "E": "📑", "P": "🏦", "F": "📚"}
+        with st.expander(f"📎 근거 {len(res['evidence'])}건 (🏢 기업개황 · 📰 최근 이슈 · 📑 DART 공시 · 🏦 거래 플랫폼 · 📚 가이드)"):
             for e in res["evidence"]:
-                st.markdown(f"**[{e['id'][1:]}]** {e['date']} · [{e['title']}]({e['url']}) · {e['category']}")
+                title = f"[{e['title']}]({e['url']})" if e.get("url") else e["title"]
+                date = f"{e['date']} · " if e.get("date") else ""
+                st.markdown(f"**[{num[e['id']]}]** {icon.get(e['id'][0], '')} {date}{title} · {e['category']}")
     if res.get("dropped"):
         with st.expander(f"🧹 근거 검증에서 제외된 AI 문장 {len(res['dropped'])}개"):
             for d in res["dropped"]:
@@ -124,13 +142,21 @@ def render(res: dict):
 if "ai_messages" not in st.session_state:
     st.session_state["ai_messages"] = []
 
-if not st.session_state["ai_messages"]:
-    st.markdown("**이렇게 물어보세요**")
-    examples = ["컬리 최근 1년 공시 요약해줘", "무신사 상장 준비 관련 공시 있어?", "비통일 주권이면 왜 못 사?"]
+with st.container(border=True):
+    st.markdown("**💡 예시 질문** · 누르면 새 대화로 바로 시작해요")
+    examples = ["컬리 최근 1년 공시 요약해줘", "구다이글로벌 지금 살 수 있어?",
+                "리벨리온 상장 준비 상황 알려줘", "비통일 주권이면 왜 못 사?"]
     cols = st.columns(len(examples))
     for col, ex in zip(cols, examples):
         if col.button(ex, use_container_width=True):
+            st.session_state["ai_messages"] = []          # 새 대화로 시작
             st.session_state["queued_question"] = ex
+            st.rerun()
+    if st.session_state["ai_messages"]:
+        left, right = st.columns([4, 1])
+        left.caption("이어서 질문하려면 아래 입력창에 쓰고, 처음부터 다시 하려면 '대화 지우기'를 누르세요.")
+        if right.button("🗑️ 대화 지우기", use_container_width=True):
+            st.session_state["ai_messages"] = []
             st.rerun()
 
 for msg in st.session_state["ai_messages"]:
@@ -150,9 +176,5 @@ if question:
             result = run_pipeline(question)
         render(result)
     st.session_state["ai_messages"].append({"role": "assistant", "result": result})
-
-if st.session_state["ai_messages"] and st.button("대화 지우기"):
-    st.session_state["ai_messages"] = []
-    st.rerun()
 
 show_disclaimer()

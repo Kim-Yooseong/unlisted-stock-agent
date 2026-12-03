@@ -3,7 +3,8 @@ AI 브리핑 모듈 (Gemini) — 교수님 조언에 따른 역할 분리
 
   [Gemini]  ① 질문 의도 파악 (기업·기간·공시 유형)
   [규칙]    ② DART 기업·공시 조회, 분류, 건수 계산      ← 사실은 여기서만 나옴
-  [Gemini]  ③ 근거 공시 목록 '안에서만' 답변 문장 구성 (문장마다 근거 번호)
+  [Gemini]  ③ 근거 목록 '안에서만' 답변 문장 구성 (문장마다 근거 번호)
+            근거: C 기업개황(DART) · S 최근 이슈(언론) · E 공시(DART) · P 거래 플랫폼(직접 확인) · F 투자 가이드
   [규칙]    ④ 검증: 근거 번호가 없거나 틀린 문장, 근거에 없는 숫자가 들어간 문장은 버림
   [규칙]    ⑤ 대체: Gemini 키가 없거나 실패·검증 탈락 시 → 규칙 브리핑(dart.build_briefing)
 
@@ -152,31 +153,69 @@ def build_evidence(briefing: dict, categories: list[str]) -> list[dict]:
             for i, d in enumerate(items[:MAX_EVIDENCE], start=1)]
 
 
+def build_context(company: dict, stock: dict | None = None, faqs: list[dict] | None = None) -> list[dict]:
+    """
+    공시 말고도 이미 모아 둔 '출처 있는' 자료를 근거로 만듭니다. (12/03 개선: AI 브리핑이 부실하다는 피드백)
+      C1 기업개황 (DART)            S1 최근 이슈 (언론 보도, 종목 카드)
+      P1 거래 플랫폼·주권 (직접 확인)  F1.. 투자 가이드 (주의할 점)
+    """
+    ctx = []
+    if company:
+        parts = [f"회사명 {company.get('corp_name', '')}"]
+        if company.get("ceo_nm"):
+            parts.append(f"대표 {company['ceo_nm']}")
+        if company.get("est_dt"):
+            parts.append(f"설립 {dart.fmt_date(company['est_dt'])}")
+        parts.append(dart.CORP_CLS.get(company.get("corp_cls", ""), "상장 구분 정보 없음"))
+        if company.get("hm_url"):
+            parts.append(f"홈페이지 {company['hm_url']}")
+        ctx.append({"id": "C1", "date": "", "category": "기업개황(DART)", "title": " · ".join(parts),
+                    "url": "https://dart.fss.or.kr"})
+    if stock:
+        ctx.append({"id": "S1", "date": stock.get("확인일", ""), "category": f"최근 이슈({stock.get('출처명', '언론 보도')})",
+                    "title": f"{stock.get('한줄소개', '')} · {stock.get('단계', '')} · {stock.get('최근이슈', '')}",
+                    "url": stock.get("출처URL", "")})
+        plat = stock.get("거래플랫폼") or "확인된 거래 플랫폼 없음"
+        detail = " · ".join(x for x in [stock.get("주권구분", ""), stock.get("플랫폼비고", "")] if x)
+        ctx.append({"id": "P1", "date": stock.get("플랫폼확인일", ""),
+                    "category": f"거래 플랫폼({stock.get('플랫폼확인방법', '확인')})",
+                    "title": f"등록 플랫폼: {plat}" + (f" · {detail}" if detail else ""), "url": ""})
+    for i, f in enumerate(faqs or [], start=1):
+        ctx.append({"id": f"F{i}", "date": f.get("확인일", ""), "category": f"투자 가이드({f.get('출처명', '')})",
+                    "title": f"{f['질문']} → {f['답변']}", "url": f.get("출처URL", "")})
+    return ctx
+
+
 # ---------------------------------------------------------------------------
 # ③ 답변 문장 구성 (Gemini)
 # ---------------------------------------------------------------------------
-ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업의 DART 공시를 설명하는 브리핑 작성자야.
-반드시 아래 [근거 공시]와 [집계]에 있는 정보만 사용해서 사용자 질문에 한국어로 답해.
+ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업 정보를 브리핑하는 작성자야.
+반드시 아래 [근거]와 [집계]에 있는 정보만 사용해서 사용자 질문에 한국어로 답해.
+
+근거 종류: C=기업개황(DART), S=최근 이슈(언론 보도), E=DART 공시, P=거래 플랫폼·주권(직접 확인), F=투자 가이드
+
+답변 순서 (질문이 특정 내용만 물으면 그 부분만 답해):
+ ① 회사 소개 한 문장 (C, S) → ② 상장·투자 진행 상황 (S) → ③ 핵심 공시 (E, 중요한 것부터)
+ → ④ 일반 투자자가 장외에서 살 수 있는지 (P) → ⑤ 주의할 점 (F, E)
 
 규칙:
-1. [집계]만 근거로 쓰는 문장은 첫 문장 1개만 허용해. 그 문장의 sources는 ["SUMMARY"].
-2. 나머지 문장은 반드시 특정 근거 공시를 다뤄. 그 공시의 날짜와 제목(무슨 공시인지)을 문장에 쓰고, sources에 그 공시 번호(E1, E2...)를 넣어.
-3. 중요한 공시부터 다뤄: 위험 신호 > 상장·공모 준비 > 자금조달·지분 희석 > 최대주주·지분 변동 > 합병·분할 > 정기·감사 보고. 정기보고서는 가장 최근 1건만.
-4. 문장마다 그 공시가 투자자에게 왜 확인할 만한지 한 마디 덧붙여도 돼. 단, 공시 제목·날짜·분류에 없는 사실, 숫자, 금액, 전망, 이유는 지어내지 마. 금액이나 조건은 "원문에서 확인"이라고 써.
-5. 매수·매도 권유, 주가 예측, "좋은 투자처" 같은 평가는 하지 마.
-6. 3~6문장, 쉬운 말로. "원문을 확인하라"는 말만 있는 문장처럼 정보가 없는 문장은 쓰지 마.
-7. 질문과 관련된 공시가 없으면 그 사실을 SUMMARY 근거로 한 문장으로 말해.
+1. 모든 문장의 sources에 근거 번호(C1, S1, E1, P1, F1...)를 1개 이상 넣어. [집계]만 근거로 하는 문장은 1개까지만 쓰고 sources는 ["SUMMARY"].
+2. 공시(E)를 말할 때는 날짜와 공시 제목을 함께 써.
+3. 근거에 없는 사실, 숫자, 금액, 전망, 이유는 지어내지 마. 공시 제목만으로 알 수 없는 금액·조건은 "원문에서 확인"이라고 써.
+4. 매수·매도 권유, 주가 예측, "좋은 투자처" 같은 평가는 하지 마.
+5. 4~7문장, 쉬운 말로. 정보가 없는 문장은 쓰지 마.
+6. 언론 보도(S)는 "보도에 따르면"처럼 출처 성격을 드러내.
 
-출력 형식(JSON): {{"sentences": [{{"text": "문장", "sources": ["E1"]}}]}}
+출력 형식(JSON): {{"sentences": [{{"text": "문장", "sources": ["C1", "E2"]}}]}}
 
 [질문] {question}
 [집계] {summary}
-[근거 공시]
+[근거]
 {evidence}"""
 
 
 def compose_answer_ai(question: str, summary: dict, evidence: list[dict], api_key: str, models=None) -> list[dict]:
-    ev_text = "\n".join(f"{e['id']} | {e['date']} | {e['category']} | {e['title']}" for e in evidence) or "(없음)"
+    ev_text = "\n".join(f"{e['id']} | {e['date'] or '-'} | {e['category']} | {e['title']}" for e in evidence) or "(없음)"
     raw = call_gemini(ANSWER_PROMPT.format(question=question, summary=json.dumps(summary, ensure_ascii=False),
                                            evidence=ev_text), api_key, models)
     return raw.get("sentences", []) if isinstance(raw, dict) else []
@@ -202,10 +241,12 @@ def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dic
     통과 조건: ① 근거 번호가 1개 이상 ② 모든 번호가 실제 근거 목록에 있음
               ③ 문장 속 숫자가 모두 근거(제목·날짜) 또는 집계 값에 들어 있음
               ④ 집계만 근거로 한 문장은 1개까지 (12/03: AI가 공시 인용 없이 집계만 반복한 문제)
+              ⑤ 집계 숫자는 집계(SUMMARY) 문장에서만 허용
     돌려주는 값: (통과한 문장들, 버린 이유 목록)
     """
     ev = {e["id"]: e for e in evidence}
     summary_nums = _numbers(json.dumps(summary, ensure_ascii=False))
+    period_nums = _numbers(str(summary.get("조회기간", "")))
     passed, dropped = [], []
     for s in sentences:
         text = str(s.get("text", "")).strip()
@@ -218,10 +259,12 @@ def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dic
         if any(x != "SUMMARY" and x not in ev for x in sources):
             dropped.append(f"없는 근거 번호: {text}")
             continue
-        allowed = set(summary_nums)
+        # 집계 숫자(건수 등)는 집계 문장에서만 허용, 다른 문장은 인용한 근거의 숫자와 조회 기간 표현만 허용
+        # (12/03: '공모가 3만 원'처럼 지어낸 금액이 공시 건수 3과 우연히 겹쳐 통과하던 빈틈)
+        allowed = set(summary_nums) if "SUMMARY" in sources else set(period_nums)
         for x in sources:
             if x in ev:
-                allowed |= _numbers(ev[x]["title"] + " " + ev[x]["date"])
+                allowed |= _numbers(" ".join(str(ev[x].get(k, "")) for k in ("title", "date", "category")))
         extra = _numbers(text) - allowed
         if extra:
             dropped.append(f"근거에 없는 숫자({', '.join(sorted(extra))}): {text}")
@@ -249,16 +292,17 @@ def make_summary(briefing: dict, company: dict, days: int) -> dict:
 
 
 def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
-           api_key: str, models=None) -> dict:
+           api_key: str, models=None, stock: dict | None = None, faqs: list[dict] | None = None) -> dict:
     """
     DART 조회 결과로 답을 만듭니다.
     mode: 'ai'   → Gemini가 문장을 쓰고 검증을 통과함
           'rule' → 규칙 브리핑 (reason에 이유)
     """
     briefing = dart.build_briefing(company, disclosures, intent["days"])
-    evidence = build_evidence(briefing, intent["categories"])
+    context = build_context(company, stock, faqs)
+    evidence = context + build_evidence(briefing, intent["categories"])
     summary = make_summary(briefing, company, intent["days"])
-    result = {"briefing": briefing, "evidence": evidence, "intent": intent, "dropped": []}
+    result = {"briefing": briefing, "evidence": evidence, "context": context, "intent": intent, "dropped": []}
 
     if not api_key:
         return {**result, "mode": "rule", "reason": "Gemini API 키가 없어 규칙 브리핑으로 답했어요."}
@@ -272,5 +316,5 @@ def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
     if not passed:
         return {**result, "mode": "rule", "reason": "AI 문장이 근거 검증을 통과하지 못해 규칙 브리핑으로 답했어요."}
     if evidence and not any(p["sources"] for p in passed):
-        return {**result, "mode": "rule", "reason": "AI 문장이 근거 공시를 하나도 인용하지 않아 규칙 브리핑으로 답했어요."}
+        return {**result, "mode": "rule", "reason": "AI 문장이 근거를 하나도 인용하지 않아 규칙 브리핑으로 답했어요."}
     return {**result, "mode": "ai", "sentences": passed, "reason": ""}
