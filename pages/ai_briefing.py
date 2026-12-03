@@ -143,6 +143,14 @@ if "ai_messages" not in st.session_state:
     st.session_state["ai_messages"] = []
 
 with st.container(border=True):
+    # 직접 입력하는 질문창 (화면 맨 아래 입력창과 같은 역할, 눈에 잘 띄게 위에도 둠)
+    with st.form("ask_form", clear_on_submit=True, border=False):
+        q_col, b_col = st.columns([5, 1], vertical_alignment="bottom")
+        typed = q_col.text_input("궁금한 비상장 기업이나 내용을 물어보세요",
+                                 placeholder="예: 업스테이지 상장 준비 상황과 지금 살 수 있는지 알려줘")
+        asked = b_col.form_submit_button("🔍 질문하기", type="primary", use_container_width=True)
+    if asked and typed.strip():
+        st.session_state["queued_question"] = typed.strip()
     st.markdown("**💡 예시 질문** · 누르면 새 대화로 바로 시작해요")
     examples = ["컬리 최근 1년 공시 요약해줘", "구다이글로벌 지금 살 수 있어?",
                 "리벨리온 상장 준비 상황 알려줘", "비통일 주권이면 왜 못 사?"]
@@ -154,7 +162,7 @@ with st.container(border=True):
             st.rerun()
     if st.session_state["ai_messages"]:
         left, right = st.columns([4, 1])
-        left.caption("이어서 질문하려면 아래 입력창에 쓰고, 처음부터 다시 하려면 '대화 지우기'를 누르세요.")
+        left.caption("이어서 질문하려면 위 질문창이나 화면 맨 아래 입력창에 쓰고, 처음부터 다시 하려면 '대화 지우기'를 누르세요.")
         if right.button("🗑️ 대화 지우기", use_container_width=True):
             st.session_state["ai_messages"] = []
             st.rerun()
