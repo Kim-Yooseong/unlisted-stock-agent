@@ -268,3 +268,32 @@ def test_explain_drops_and_suggestions():
     qs = ai.suggest_questions("주식회사 컬리", "buy", False)
     assert qs[0].startswith("컬리") and "주식회사" not in " ".join(qs)
     assert all("PER" not in q for q in ai.suggest_questions("주식회사 컬리", "general", True))
+
+
+# ----- 12/03: Gemini 503(서버 바쁨) 재시도 -----
+class _Resp:
+    def __init__(self, code, text='{"sentences": []}'):
+        self.status_code = code
+        self._text = text
+
+    def json(self):
+        return {"candidates": [{"content": {"parts": [{"text": self._text}]}}]}
+
+
+def test_gemini_retries_on_503(monkeypatch):
+    calls = []
+    replies = [_Resp(503), _Resp(200, '{"ok": 1}')]
+    monkeypatch.setattr(ai, "RETRY_WAIT", 0)
+    monkeypatch.setattr(ai.requests, "post", lambda url, **kw: (calls.append(url), replies.pop(0))[1])
+    assert ai.call_gemini("p", "key", ["m1"]) == {"ok": 1}
+    assert len(calls) == 2 and "m1" in calls[0] and "m1" in calls[1]   # 같은 모델로 한 번 더
+
+
+def test_gemini_503_everywhere_gives_friendly_error(monkeypatch):
+    monkeypatch.setattr(ai, "RETRY_WAIT", 0)
+    monkeypatch.setattr(ai.requests, "post", lambda url, **kw: _Resp(503))
+    try:
+        ai.call_gemini("p", "key", ["m1"])
+        assert False
+    except ai.AIError as e:
+        assert "일시적으로 바빠요" in str(e)

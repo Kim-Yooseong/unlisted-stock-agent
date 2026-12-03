@@ -192,14 +192,16 @@ def render(res: dict, key: str = "new"):
             st.markdown(f"- {s['text']} {refs}{tag}")
     else:
         st.caption(f"📏 규칙 브리핑 · {res['reason']}")
-        st.markdown(f"**{res['briefing']['headline']}**")
-        for p in res["briefing"]["points"]:
-            st.markdown(f"- {p}")
+        buy = ai.question_topic(res.get("question", "")) == "buy"
+        if not buy:  # 구매 질문이면 공시 나열 대신 아래 장외 거래·가이드 내용만 보여줌
+            st.markdown(f"**{res['briefing']['headline']}**")
+            for p in res["briefing"]["points"]:
+                st.markdown(f"- {p}")
         for c in res.get("context", []):  # 규칙 브리핑에도 최근 이슈·거래 플랫폼·주의할 점을 함께 보여줌
             if c["id"] == "S1":
                 st.markdown(f"- 📌 **최근 이슈**: {c['title']} ({c['category']}, {c['date']})")
             elif c["id"] == "P1":
-                st.markdown(f"- 🏦 **장외 거래**: {c['title']} ({c['category']}, {c['date']})")
+                st.markdown(f"- 🏦 **장외 거래**: {c['title']} ({c['category']}" + (f", {c['date']})" if c["date"] else ")"))
             elif c["id"].startswith("F"):
                 st.markdown(f"- ❓ **알아둘 점**: {c['title'].split(' → ')[0]} → 투자 가이드 참고")
 

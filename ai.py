@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
 import requests
 
@@ -22,6 +23,7 @@ import dart
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]  # 무료 등급 모델 (앞에서부터 시도)
 TIMEOUT = 40
+RETRY_WAIT = 2  # 5xx 응답 후 다시 시도하기 전 기다리는 시간(초)
 MAX_EVIDENCE = 15
 CATEGORY_NAMES = [c[0] for c in dart.CATEGORIES] + [dart.OTHER[0]]
 PERIODS = [90, 180, 365, 730]
@@ -43,27 +45,37 @@ def call_gemini(prompt: str, api_key: str, models: list[str] | None = None) -> d
         "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
     }
     last_error = "Gemini 응답을 받지 못했어요."
-    for model in models or DEFAULT_MODELS:
-        try:
-            resp = requests.post(GEMINI_URL.format(model=model), json=body, timeout=TIMEOUT,
-                                 headers={"x-goog-api-key": api_key, "Content-Type": "application/json"})
-        except requests.RequestException:
-            last_error = "Gemini 서버에 연결하지 못했어요."
-            continue
-        if resp.status_code == 429:
-            last_error = "Gemini 무료 사용 한도를 넘었어요. 잠시 후 다시 시도해 주세요."
-            continue
-        if resp.status_code in (400, 401, 403):
-            raise AIError("Gemini API 키를 확인해 주세요.")
-        if resp.status_code != 200:
-            last_error = f"Gemini 오류({resp.status_code})"
-            continue
-        try:
-            text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-            return parse_json(text)
-        except (KeyError, IndexError, ValueError):
-            last_error = "Gemini 응답 형식이 올바르지 않아요."
-            continue
+    # 설정한 모델 다음에 기본 모델들도 차례로 시도 (중복 제거)
+    order = list(dict.fromkeys(list(models or []) + DEFAULT_MODELS))
+    for model in order:
+        for attempt in range(2):  # 서버가 바쁠 때(5xx)는 잠깐 쉬고 한 번 더
+            try:
+                resp = requests.post(GEMINI_URL.format(model=model), json=body, timeout=TIMEOUT,
+                                     headers={"x-goog-api-key": api_key, "Content-Type": "application/json"})
+            except requests.RequestException:
+                last_error = "AI(Gemini) 서버에 연결하지 못했어요."
+                break
+            if resp.status_code in (500, 502, 503, 504):
+                last_error = (f"AI(Gemini) 서버가 일시적으로 바빠요({resp.status_code}). "
+                              "구글 쪽 문제라 잠시 후 다시 물어보면 대부분 해결돼요.")
+                if attempt == 0:
+                    time.sleep(RETRY_WAIT)
+                    continue
+                break
+            if resp.status_code == 429:
+                last_error = "AI(Gemini) 무료 사용 한도를 잠시 넘었어요. 1분쯤 뒤에 다시 물어보세요."
+                break
+            if resp.status_code in (400, 401, 403):
+                raise AIError("Gemini API 키를 확인해 주세요.")
+            if resp.status_code != 200:
+                last_error = f"AI(Gemini) 오류({resp.status_code})"
+                break
+            try:
+                text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                return parse_json(text)
+            except (KeyError, IndexError, ValueError):
+                last_error = "AI(Gemini) 응답 형식이 올바르지 않아요."
+                break
     raise AIError(last_error)
 
 
