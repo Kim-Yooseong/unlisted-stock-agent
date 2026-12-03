@@ -1,0 +1,143 @@
+"""
+투자 전 체크리스트 · 상장 진행 단계
+
+이미 가진 사실(DART 공시 분류 결과 + 종목 카드 데이터)만으로 판단합니다.
+AI는 쓰지 않고, 항목마다 근거(어떤 공시·어떤 데이터)를 함께 돌려줍니다.
+'사라/팔아라' 같은 추천은 하지 않고, 투자 전에 확인해야 할 점을 보여주는 용도입니다.
+"""
+import manual_data
+
+OK, WARN, INFO = "ok", "warn", "info"
+ICON = {OK: "✅", WARN: "⚠️", INFO: "ℹ️"}
+
+# 비상장 → 상장까지 일반적인 순서
+IPO_STEPS = ["투자 유치(Pre-IPO)", "상장 주관사 선정", "예비심사 청구", "예비심사 통과",
+             "증권신고서 제출", "청약·상장"]
+
+
+def ipo_stage(stock: dict | None, groups: dict) -> tuple[int, str]:
+    """
+    상장 진행 단계(0~5)와 판단 근거를 돌려줍니다. 알 수 없으면 (-1, 이유).
+    공시(DART)가 종목 카드 메모보다 우선합니다.
+    """
+    ipo_items = groups.get("상장·공모 준비", [])
+    for d in ipo_items:
+        name = d.get("report_nm", "")
+        if "증권발행실적보고서" in name:
+            return 5, f"DART 공시: {name.strip()} ({d['date']})"
+    for d in ipo_items:
+        name = d.get("report_nm", "")
+        if "증권신고서(지분증권)" in name or "투자설명서" in name:
+            return 4, f"DART 공시: {name.strip()} ({d['date']})"
+
+    if not stock:
+        return -1, "종목 카드에 없는 기업이라 단계 정보가 없어요"
+    stage = stock.get("단계", "")
+    memo = f"{stage} {stock.get('최근이슈', '')}"
+    basis = f"종목 카드: {stage} (출처 {stock.get('출처명', '')}, 확인일 {stock.get('확인일', '')})"
+    if "예비심사" in memo and ("승인" in memo or "통과" in memo):
+        return 3, basis
+    if "예비심사" in memo:
+        return 2, basis
+    if "주관" in memo:
+        return 1, basis
+    if "Pre-IPO" in stage or "IPO 준비" in stage:
+        return 0, basis
+    return -1, basis
+
+
+def _latest(items: list[dict]) -> str:
+    d = items[0]
+    return f"{d.get('report_nm', '').strip()} ({d['date']})"
+
+
+def build_checklist(stock: dict | None, briefing: dict, period: str) -> list[dict]:
+    """
+    체크리스트 항목 목록. 항목: {topic, status(ok/warn/info), text, basis, url}
+    briefing 은 dart.build_briefing 결과, period 는 '최근 1년' 같은 조회 기간.
+    """
+    groups = briefing.get("groups", {})
+    items: list[dict] = []
+
+    def add(topic, status, text, basis="", url=""):
+        items.append({"topic": topic, "status": status, "text": text, "basis": basis, "url": url})
+
+    # 1) 지금 살 수 있나 (종목 카드 · 직접 확인/언론 인용 데이터)
+    if stock:
+        platforms = stock.get("거래플랫폼", "")
+        note = stock.get("플랫폼비고", "")
+        share = stock.get("주권구분", "")
+        basis = f"{stock.get('플랫폼확인방법', '')} · 확인일 {stock.get('플랫폼확인일', '')}"
+        if not platforms or "모두 미등록" in note:
+            add("장외 구매", WARN, "주요 장외 플랫폼(Npay·서울거래·K-OTC)에 없어 일반 투자자가 사기 어려워요. "
+                "개인 간 거래를 권유받으면 사기 가능성부터 의심하세요.", basis)
+        elif share == "비통일 주권":
+            add("장외 구매", WARN, f"{platforms}에 이름은 있지만 비통일 주권이라 플랫폼 거래가 막혀 있어요.", basis)
+        elif "전문종목" in note:
+            add("장외 구매", WARN, f"Npay에서는 전문투자자만 살 수 있는 전문종목이에요. "
+                f"일반 투자자는 다른 플랫폼({platforms}) 시세를 함께 비교해 보세요.", basis)
+        else:
+            add("장외 구매", OK, f"{platforms}에서 거래 정보를 볼 수 있어요"
+                + (f" ({share})." if share else ".") + " 플랫폼마다 가격이 다를 수 있어요.", basis)
+    else:
+        add("장외 구매", INFO, "종목 카드에 없는 기업이라 장외 거래 가능 여부는 확인하지 못했어요. "
+            "각 플랫폼에서 직접 검색해 보세요.")
+
+    # 2) 재무 정보 (감사보고서·정기보고서)
+    reports = groups.get("정기·감사 보고", [])
+    audits = [d for d in reports if "감사보고서" in d.get("report_nm", "")]
+    if audits:
+        add("재무 정보", OK, f"감사보고서가 있어 매출·이익·부채를 원문에서 확인할 수 있어요.",
+            f"DART 공시: {_latest(audits)}", audits[0].get("url", ""))
+    elif reports:
+        add("재무 정보", OK, "정기보고서가 있어 실적을 원문에서 확인할 수 있어요.",
+            f"DART 공시: {_latest(reports)}", reports[0].get("url", ""))
+    else:
+        add("재무 정보", WARN, f"{period} 동안 감사보고서·정기보고서가 없어요. "
+            "실적을 확인할 근거가 부족하니 가격만 보고 판단하지 마세요.", "DART 공시 목록")
+
+    # 3) 지분 희석 (유상증자·전환사채 등)
+    dil = groups.get("자금조달·지분 희석", [])
+    if dil:
+        add("지분 희석", WARN, f"{period} 동안 새 주식·사채 발행 관련 공시가 {len(dil)}건 있어요. "
+            "발행가격이 지금 장외 가격보다 낮으면 기존 주식 가치가 희석될 수 있어요.",
+            f"DART 공시: {_latest(dil)}", dil[0].get("url", ""))
+    else:
+        add("지분 희석", OK, f"{period} 동안 유상증자·전환사채 같은 희석 공시는 없었어요.", "DART 공시 목록")
+
+    # 4) 위험 신호
+    risk = groups.get("위험 신호", [])
+    if risk:
+        add("위험 신호", WARN, f"소송·감사의견 등 위험 신호 공시가 {len(risk)}건 있어요. 원문을 꼭 확인하세요.",
+            f"DART 공시: {_latest(risk)}", risk[0].get("url", ""))
+    else:
+        add("위험 신호", OK, f"{period} 동안 소송·횡령·감사의견 같은 위험 신호 공시는 없었어요.", "DART 공시 목록")
+
+    # 5) 최대주주·지분 변동
+    holder = groups.get("최대주주·지분 변동", [])
+    if holder:
+        add("주주 변동", INFO, f"주요 주주 지분 변동 공시가 {len(holder)}건 있어요. 누가 사고팔았는지 확인해 보세요.",
+            f"DART 공시: {_latest(holder)}", holder[0].get("url", ""))
+
+    # 6) 상장 후 매물 부담 (예비심사 이후 단계면)
+    step, _ = ipo_stage(stock, groups)
+    if step >= 2:
+        add("상장 후 매물", INFO, "상장이 가까워지면 기존 투자자의 보호예수(의무보유) 해제 물량을 확인하세요. "
+            "해제 시점에 주가가 흔들릴 수 있어요.", "투자 가이드 R2")
+
+    # 7) 데이터 신선도
+    if stock and stock.get("플랫폼확인일"):
+        f = manual_data.freshness(stock["플랫폼확인일"])
+        status = OK if f["level"] == "fresh" else WARN
+        add("정보 신선도", status, f"장외 거래 정보는 {stock['플랫폼확인일']} 기준이에요 ({f['icon']} {f['label']}). "
+            "투자 전에 플랫폼에서 다시 확인하세요.", stock.get("플랫폼확인방법", ""))
+    return items
+
+
+def summary(items: list[dict]) -> str:
+    """'확인 필요 2 · 양호 4 · 참고 1' 같은 한 줄"""
+    n = {s: sum(1 for i in items if i["status"] == s) for s in (WARN, OK, INFO)}
+    parts = [f"⚠️ 확인 필요 {n[WARN]}", f"✅ 양호 {n[OK]}"]
+    if n[INFO]:
+        parts.append(f"ℹ️ 참고 {n[INFO]}")
+    return " · ".join(parts)

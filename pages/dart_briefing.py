@@ -7,7 +7,7 @@ from datetime import date
 import streamlit as st
 
 import dart
-from utils import (cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
+from utils import (render_checklist, stock_context, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, show_disclaimer)
 
 NO_SNAPSHOT_MSG = "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 14개 기업과 컬리는 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."
@@ -118,6 +118,11 @@ with st.container(border=True):
         st.markdown(f"- {p}")
     when = f"저장 데이터 {source['created']} 기준" if source["type"] == "snapshot" else f"조회일 {date.today():%Y.%m.%d}"
     st.caption(f"출처: 금융감독원 전자공시시스템(DART) · {when}")
+
+# ----- 2-1) 투자 전 체크리스트 (규칙 판단) -----
+stock, _ = stock_context(corp["corp_code"], corp["corp_name"])
+period = f"최근 {days // 365}년" if days % 365 == 0 else f"최근 {days}일"
+render_checklist(stock, briefing, period)
 
 # ----- 3) 분류별 공시 목록 -----
 if briefing["groups"]:

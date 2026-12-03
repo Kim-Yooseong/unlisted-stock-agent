@@ -1,0 +1,52 @@
+import checklist
+import dart
+
+
+def _briefing(names):
+    ds = [{"report_nm": n, "rcept_dt": "20261101", "rcept_no": str(i), "corp_name": "테스트"} for i, n in enumerate(names)]
+    return dart.build_briefing({"corp_name": "테스트"}, ds, 365)
+
+
+def _topics(items):
+    return {i["topic"]: i["status"] for i in items}
+
+
+def test_offering_filing_sets_stage_4():
+    step, basis = checklist.ipo_stage(None, _briefing(["증권신고서(지분증권)"])["groups"])
+    assert step == 4 and "DART" in basis
+
+
+def test_stage_from_stock_card():
+    stock = {"단계": "코스피 예비심사 청구", "최근이슈": "", "출처명": "x", "확인일": "2026-11-29"}
+    assert checklist.ipo_stage(stock, {})[0] == 2
+    assert checklist.ipo_stage({"단계": "Pre-IPO", "최근이슈": "NH투자증권 주관"}, {})[0] == 1
+    assert checklist.ipo_stage(None, {})[0] == -1
+
+
+def test_warnings_for_dilution_risk_and_no_reports():
+    items = checklist.build_checklist(None, _briefing(["유상증자결정", "소송등의제기"]), "최근 1년")
+    t = _topics(items)
+    assert t["지분 희석"] == "warn" and t["위험 신호"] == "warn" and t["재무 정보"] == "warn"
+    assert t["장외 구매"] == "info"
+
+
+def test_clean_company_with_audit():
+    stock = {"거래플랫폼": "서울거래 비상장", "주권구분": "통일 주권", "플랫폼비고": "",
+             "플랫폼확인일": "2026-12-03", "플랫폼확인방법": "직접 확인", "단계": "장외 거래 중"}
+    t = _topics(checklist.build_checklist(stock, _briefing(["감사보고서 (2025.12)"]), "최근 1년"))
+    assert t["장외 구매"] == "ok" and t["재무 정보"] == "ok" and t["지분 희석"] == "ok" and t["위험 신호"] == "ok"
+
+
+def test_non_standard_and_unregistered_warn():
+    base = {"플랫폼확인일": "", "플랫폼확인방법": "직접 확인", "단계": ""}
+    a = dict(base, 거래플랫폼="Npay 비상장", 주권구분="비통일 주권", 플랫폼비고="")
+    b = dict(base, 거래플랫폼="", 주권구분="", 플랫폼비고="Npay·서울거래·K-OTC 모두 미등록")
+    for s in (a, b):
+        assert _topics(checklist.build_checklist(s, _briefing([]), "최근 1년"))["장외 구매"] == "warn"
+
+
+def test_no_recommendation_words():
+    items = checklist.build_checklist(None, _briefing(["유상증자결정"]), "최근 1년")
+    text = " ".join(i["text"] for i in items)
+    for w in ("매수하세요", "매도하세요", "추천"):
+        assert w not in text

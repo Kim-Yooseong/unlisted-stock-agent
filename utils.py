@@ -224,3 +224,25 @@ def coming_soon(title: str, icon: str, items: list[str]):
     for item in items:
         st.markdown(f"- {item}")
     show_disclaimer()
+
+
+def render_checklist(stock: dict | None, briefing: dict, period: str):
+    """🧭 투자 전 체크리스트 + 상장 진행 단계 (AI 브리핑·공시 브리핑 공용)"""
+    import checklist
+    items = checklist.build_checklist(stock, briefing, period)
+    step, basis = checklist.ipo_stage(stock, briefing.get("groups", {}))
+    with st.container(border=True):
+        st.markdown(f"**🧭 투자 전 체크리스트** · {checklist.summary(items)}")
+        if step >= 0:
+            steps = checklist.IPO_STEPS
+            line = " → ".join(f"**[{s}]**" if i == step else (s if i < step else f"<span style='opacity:.4'>{s}</span>")
+                              for i, s in enumerate(steps))
+            st.markdown(f"🚀 상장 진행: {line}", unsafe_allow_html=True)
+            st.progress((step + 1) / len(steps))
+            st.caption(f"단계 근거: {basis}")
+        for it in items:
+            basis_txt = f"[{it['basis']}]({it['url']})" if it["url"] else it["basis"]
+            st.markdown(f"{checklist.ICON[it['status']]} **{it['topic']}** — {it['text']}"
+                        + (f"  \n<span style='font-size:.85em;opacity:.7'>근거: {basis_txt}</span>" if basis_txt else ""),
+                        unsafe_allow_html=True)
+        st.caption("규칙으로 판단한 결과예요 (AI 아님). 매수·매도 추천이 아니라 투자 전에 확인할 점이에요.")

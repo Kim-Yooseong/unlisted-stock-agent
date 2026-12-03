@@ -9,7 +9,7 @@ import ai
 import dart
 import faq
 from utils import (cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
-                   get_secret, load_csv, load_faq, render_faq, show_disclaimer, stock_context)
+                   get_secret, load_csv, load_faq, render_checklist, render_faq, show_disclaimer, stock_context)
 
 st.title("💬 AI 브리핑")
 st.caption("궁금한 비상장 기업에 대해 물어보세요. AI는 질문을 이해하고 문장을 쓰는 일만 하고, "
@@ -69,7 +69,10 @@ def run_pipeline(question: str) -> dict:
     stock, guide_items = stock_context(corp["corp_code"], corp["corp_name"])
     result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS, stock=stock, faqs=guide_items)
     source = src2 if src2["type"] == "snapshot" else src
-    return {"kind": "answer", "intent_by": intent_by, "corp_name": company.get("corp_name", corp["corp_name"]),
+    # ⑥ 투자 전 체크리스트용: 질문 기간과 상관없이 최근 1년 공시로 판단 (규칙, 캐시 사용)
+    year = disclosures if intent["days"] >= 365 else fetch_disclosures(DART_KEY, corp["corp_code"], 365)[0]
+    check_briefing = dart.build_briefing(company, year, 365)
+    return {"kind": "answer", "stock": stock, "check_briefing": check_briefing, "intent_by": intent_by, "corp_name": company.get("corp_name", corp["corp_name"]),
             "other_matches": len(matches) - 1, "source": source, **result}
 
 
@@ -132,6 +135,8 @@ def render(res: dict):
                 title = f"[{e['title']}]({e['url']})" if e.get("url") else e["title"]
                 date = f"{e['date']} · " if e.get("date") else ""
                 st.markdown(f"**[{num[e['id']]}]** {icon.get(e['id'][0], '')} {date}{title} · {e['category']}")
+    if res.get("check_briefing"):
+        render_checklist(res.get("stock"), res["check_briefing"], "최근 1년")
     if res.get("dropped"):
         with st.expander(f"🧹 근거 검증에서 제외된 AI 문장 {len(res['dropped'])}개"):
             for d in res["dropped"]:
