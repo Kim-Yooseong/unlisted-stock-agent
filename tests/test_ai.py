@@ -222,3 +222,20 @@ def test_opinion_and_metric_notices():
     per = ai.question_notices("컬리의 현 PER 값이 얼마야?", b)
     assert len(per) == 1 and "주가가 없어요" in per[0] and "적자" in per[0] and "분기보고서" in per[0]
     assert ai.question_notices("컬리 공시 요약해줘", b) == []
+
+
+# ----- 12/03: 구매 방법 질문 -----
+def test_buy_question_focus_and_unknown_platform_evidence():
+    company, disc = _kurly()
+    assert ai.question_topic("컬리를 구매하려면 어떻게 해야해?") == "buy"
+    res = ai.answer("컬리를 구매하려면 어떻게 해야해?", company, disc,
+                    {"company": "컬리", "days": 365, "categories": []}, "")
+    p1 = [e for e in res["evidence"] if e["id"] == "P1"]
+    assert p1 and "확인하지 않았음" in p1[0]["title"]
+    guide = ai.buy_guide("주식회사 컬리", None, [{"name": "K-OTC", "url": "https://www.k-otc.or.kr"}])
+    assert "확인하지 못했어요" in guide and "증권사 계좌" in guide and "사기" in guide
+
+
+def test_ids_removed_from_sentence_text():
+    assert ai.strip_ids("사업보고서를 냈으며, M1에 따르면 이는 실적 보고서예요.") == "사업보고서를 냈으며, 이는 실적 보고서예요."
+    assert ai.strip_ids("PER과 EPS는 2026.09 기준") == "PER과 EPS는 2026.09 기준"

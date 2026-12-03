@@ -245,6 +245,39 @@ METRICS = {
 }
 
 
+_BUY = re.compile(r"구매|사려면|살 ?수|어떻게 ?사|어디서 ?사|사는 ?법|사는 ?방법|매수 ?방법|거래하려면|투자하려면|투자 ?방법|투자할 ?수|매입")
+
+
+def question_topic(question: str) -> str:
+    """질문의 초점: 'buy'(구매 방법·가능 여부) / 'opinion'(의견·전망) / 'general'"""
+    if _BUY.search(question):
+        return "buy"
+    if _OPINION.search(question):
+        return "opinion"
+    return "general"
+
+
+def buy_guide(corp_name: str, stock: dict | None, platforms: list[dict]) -> str:
+    """구매 방법 질문에 대한 규칙 안내 (종목 카드의 직접 확인 결과 + 플랫폼 목록)"""
+    links = " · ".join(f"[{p['name']}]({p['url']})" for p in platforms)
+    if stock:
+        plat = stock.get("거래플랫폼") or "없음"
+        note = " · ".join(x for x in [stock.get("주권구분", ""), stock.get("플랫폼비고", "")] if x)
+        status = (f"**{corp_name}의 장외 등록 현황**: {plat}" + (f" ({note})" if note else "")
+                  + f" — {stock.get('플랫폼확인방법', '')}, 확인일 {stock.get('플랫폼확인일', '')}")
+    else:
+        status = (f"**{corp_name}**은(는) 이 서비스의 종목 카드에 없어 **장외 플랫폼 등록 여부를 확인하지 못했어요.** "
+                  "아래 플랫폼에서 기업 이름으로 직접 검색해 보세요.")
+    return (f"🛒 **비상장 주식을 사는 일반적인 방법**\n\n{status}\n\n"
+            f"1. 장외 거래 플랫폼에서 기업을 검색해요: {links}\n"
+            "2. 플랫폼과 연결된 **증권사 계좌**를 만들어 연결해요 (플랫폼마다 제휴 증권사가 달라요).\n"
+            "3. **통일 주권**인지 확인해요. 비통일 주권이면 플랫폼 거래가 막혀 있을 수 있어요.\n"
+            "4. Npay '전문종목'은 **전문투자자만** 살 수 있어요.\n"
+            "5. 같은 기업도 플랫폼마다 가격이 달라요. 여러 곳의 호가를 비교하세요.\n"
+            "6. 개인 간 직거래, 리딩방·문자 권유, '곧 상장' 같은 말은 **사기 가능성**부터 의심하세요.\n\n"
+            "자세한 내용은 **투자 가이드** 메뉴의 '장외 거래 플랫폼은 무엇이 다른가요?'를 참고하세요.")
+
+
 def question_notices(question: str, briefing: dict) -> list[str]:
     """
     AI가 근거만으로는 답할 수 없는 질문 유형에, 이유를 구체적으로 알려주는 안내문(규칙)을 만듭니다.
@@ -253,7 +286,7 @@ def question_notices(question: str, briefing: dict) -> list[str]:
     """
     q = question.upper()
     notes = []
-    if _OPINION.search(question):
+    if question_topic(question) == "opinion":
         notes.append("🙅 **투자 의견(사라·팔아라)이나 주가 전망은 드리지 않아요.** "
                      "대신 판단에 필요한 사실과 그 사실이 뜻하는 점을 근거와 함께 정리했어요. "
                      "아래 **투자 전 체크리스트**도 함께 확인해 보세요.")
@@ -301,19 +334,29 @@ ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업 정보를 브�
 5. 4~7문장, 쉬운 말로. 정보가 없는 문장은 쓰지 마.
 6. 언론 보도(S)는 "보도에 따르면"처럼 출처 성격을 드러내.
 7. 견해·전망·매수 여부를 물어도 의견 대신 사실(E, S, P)과 그 의미(M)로 답해. "근거에 정보가 없다"는 문장은 쓰지 마 (앱이 따로 안내해).
+9. 문장 안에 근거 번호(C1, E2, M1 등)나 "M1에 따르면" 같은 말을 쓰지 마. 번호는 sources에만 넣어.
 8. PER·주가 같은 지표를 물으면 그 지표 얘기는 하지 말고, 대신 확인할 수 있는 사실(최근 정기·감사보고서 등)을 알려 줘.
 
 출력 형식(JSON): {{"sentences": [{{"text": "문장", "sources": ["C1", "E2"]}}]}}
 
 [질문] {question}
+[질문 초점] {focus}
 [집계] {summary}
 [근거]
 {evidence}"""
 
 
+FOCUS = {
+    "buy": "구매 방법·구매 가능 여부. ④ 장외 구매(P, F)를 중심으로 2~4문장만 써. 회사 소개는 한 문장 이하, "
+           "구매와 관계없는 공시는 쓰지 마. 장외 등록 근거(P)가 없으면 '등록 여부를 확인하지 못했다'고 써.",
+    "opinion": "견해·전망. 의견 대신 중요한 사실(E, S, P)과 그 의미(M)를 정리해.",
+    "general": "일반 브리핑. 답변 순서를 따라.",
+}
+
+
 def compose_answer_ai(question: str, summary: dict, evidence: list[dict], api_key: str, models=None) -> list[dict]:
     ev_text = "\n".join(f"{e['id']} | {e['date'] or '-'} | {e['category']} | {e['title']}" for e in evidence) or "(없음)"
-    raw = call_gemini(ANSWER_PROMPT.format(question=question, summary=json.dumps(summary, ensure_ascii=False),
+    raw = call_gemini(ANSWER_PROMPT.format(question=question, focus=FOCUS[question_topic(question)], summary=json.dumps(summary, ensure_ascii=False),
                                            evidence=ev_text), api_key, models)
     return raw.get("sentences", []) if isinstance(raw, dict) else []
 
@@ -333,6 +376,14 @@ def _numbers(text: str) -> set[str]:
     return out
 
 
+_ID_PHRASE = re.compile(r"\(?(?<![A-Za-z])[CSEPFM]\d{1,2}(?![0-9A-Za-z])\)?\s*(에 따르면|에 의하면|에서|에)?,?\s*")
+
+
+def strip_ids(text: str) -> str:
+    """'M1에 따르면 이는 ~' 처럼 문장에 섞인 근거 번호를 지웁니다. (번호는 문장 끝 링크로 따로 보여줌)"""
+    return re.sub(r"\s{2,}", " ", _ID_PHRASE.sub("", text)).strip()
+
+
 def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dict) -> tuple[list[dict], list[str]]:
     """
     통과 조건: ① 근거 번호가 1개 이상 ② 모든 번호가 실제 근거 목록에 있음
@@ -346,7 +397,7 @@ def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dic
     period_nums = _numbers(str(summary.get("조회기간", "")))
     passed, dropped = [], []
     for s in sentences:
-        text = str(s.get("text", "")).strip()
+        text = strip_ids(str(s.get("text", "")))
         sources = [str(x).strip() for x in (s.get("sources") or [])]
         if not text:
             continue
@@ -397,6 +448,11 @@ def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
     """
     briefing = dart.build_briefing(company, disclosures, intent["days"])
     context = build_context(company, stock, faqs)
+    if question_topic(question) == "buy" and not stock:
+        # 종목 카드에 없는 기업: '확인하지 못했다'는 사실 자체를 근거로 줘서 AI가 지어내지 않게 함
+        context.append({"id": "P1", "date": "", "category": "거래 플랫폼(이 서비스 미확인)",
+                        "title": "이 서비스의 종목 카드에 없는 기업이라 Npay·서울거래·K-OTC·38 등록 여부를 확인하지 않았음. "
+                                 "각 플랫폼에서 기업 이름으로 직접 검색해야 함", "url": ""})
     disc_ev = build_evidence(briefing, intent["categories"])
     evidence = context + disc_ev + build_meanings(disc_ev)
     summary = make_summary(briefing, company, intent["days"])

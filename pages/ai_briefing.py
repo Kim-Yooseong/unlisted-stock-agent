@@ -8,7 +8,7 @@ import streamlit as st
 import ai
 import dart
 import faq
-from utils import (cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
+from utils import (PLATFORMS, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, load_csv, load_faq, render_checklist, render_faq, show_disclaimer, stock_context)
 
 st.title("💬 AI 브리핑")
@@ -79,11 +79,19 @@ def run_pipeline(question: str) -> dict:
 
     # ③④⑤ 문장 구성·검증·대체 — 종목 카드 기업이면 최근 이슈·거래 플랫폼·가이드도 근거로 넘김
     stock, guide_items = stock_context(corp["corp_code"], corp["corp_name"])
+    topic = ai.question_topic(question)
+    if topic == "buy":
+        # 구매 방법 질문: 플랫폼 차이(G7)와 사기 주의(R1) 가이드를 근거로 추가
+        have = {f["id"] for f in guide_items}
+        guide_items = guide_items + [f for f in load_faq() if f["id"] in ("G7", "R1") and f["id"] not in have]
     result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS, stock=stock, faqs=guide_items)
     source = src2 if src2["type"] == "snapshot" else src
     # ⑥ 투자 전 체크리스트용: 질문 기간과 상관없이 최근 1년 공시로 판단 (규칙, 캐시 사용)
     year = disclosures if intent["days"] >= 365 else fetch_disclosures(DART_KEY, corp["corp_code"], 365)[0]
     check_briefing = dart.build_briefing(company, year, 365)
+    name = company.get("corp_name", corp["corp_name"])
+    if topic == "buy":
+        result["notices"] = [ai.buy_guide(name, stock, PLATFORMS)] + result.get("notices", [])
     return {"kind": "answer", "stock": stock, "check_briefing": check_briefing, "intent_by": intent_by, "corp_name": company.get("corp_name", corp["corp_name"]),
             "other_matches": len(matches) - 1, "source": source, **result}
 
