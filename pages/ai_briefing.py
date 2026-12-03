@@ -181,6 +181,7 @@ def render(res: dict, key: str = "new"):
 
     if res["mode"] == "ai":
         st.caption("🤖 문장 구성: Gemini · 📑 사실: DART" + (" (저장 데이터)" if src["type"] == "snapshot" else "")
+                   + (" · 📊 재무(DART)" if any(e["id"].startswith("K") for e in res["evidence"]) else "")
                    + " · 종목 정보 · 투자 가이드")
         total, kept = res.get("total_ai", 0), len(res["sentences"])
         if total:
