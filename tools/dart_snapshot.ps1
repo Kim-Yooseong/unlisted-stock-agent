@@ -1,9 +1,10 @@
-﻿# DART 저장 데이터 받기 (비상장 주식투자 도움 에이전트)
-# (12/03 추가) 재무 주요계정도 함께 받습니다. 전체 약 4분 걸려요.
-# 요청마다 1.5초씩 쉬어서 분당 약 40회만 요청합니다. (DART 1분 100회 제한 준수)
-# 인증키는 화면에서 입력받기만 하고 파일에 저장하지 않습니다.
+# DART snapshot downloader (unlisted-stock-agent)
+# Also downloads key financial accounts (fnlttSinglAcnt). Takes about 4 minutes.
+# Waits 1.5s between requests (~40/min, below the DART limit of 100/min).
+# The API key is only typed in, never saved to a file.
+# ASCII only on purpose: Windows PowerShell 5.1 misreads Korean text in files without a BOM.
 
-$key = Read-Host "DART 인증키를 붙여 넣고 엔터"
+$key = Read-Host "Paste your DART API key and press Enter"
 $dir = "$env:USERPROFILE\Downloads\dart_snapshot"
 Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $dir | Out-Null
@@ -36,11 +37,11 @@ foreach ($c in $codes) {
         Get-Dart $file "$api/list.json?crtfc_key=$key&corp_code=$c&bgn_de=$bgn&end_de=$end&page_count=100&page_no=$p"
         if ($p -ge (Get-Pages $file)) { break }
     }
-    # 재무 주요계정: 작년 사업보고서 + 올해 3분기·반기·1분기 (사업·분기보고서를 내는 회사만 숫자가 있음)
+    # Financials: last year annual report + this year Q3 / half / Q1 (only companies filing periodic reports have data)
     foreach ($t in @(@($lastYear,"11011"), @($thisYear,"11014"), @($thisYear,"11012"), @($thisYear,"11013"))) {
         Get-Dart "fin_$($c)_$($t[0])_$($t[1]).json" "$api/fnlttSinglAcnt.json?crtfc_key=$key&corp_code=$c&bsns_year=$($t[0])&reprt_code=$($t[1])"
     }
-    Write-Host "[$i/$($codes.Count)] $c 완료"
+    Write-Host "[$i/$($codes.Count)] $c done"
 }
 
 foreach ($p in 1..3) {
@@ -48,8 +49,8 @@ foreach ($p in 1..3) {
     Get-Dart $file "$api/list.json?crtfc_key=$key&bgn_de=$bgn90&end_de=$end&pblntf_ty=C&pblntf_detail_ty=C001&page_count=100&page_no=$p"
     if ($p -ge (Get-Pages $file)) { break }
 }
-Write-Host "증권신고서 목록 완료"
+Write-Host "Offerings list done"
 
 Compress-Archive -Force -Path "$dir\*" -DestinationPath "$env:USERPROFILE\Downloads\dart_snapshot.zip"
 Write-Host ""
-Write-Host "모두 완료: 다운로드 폴더의 dart_snapshot.zip 을 채팅에 첨부해 주세요" -ForegroundColor Green
+Write-Host "ALL DONE: attach Downloads\dart_snapshot.zip to the chat" -ForegroundColor Green
