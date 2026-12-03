@@ -116,3 +116,31 @@ def test_parse_json_with_code_fence():
     assert ai.parse_json('```json\n{"a": 1}\n```') == {"a": 1}
     with pytest.raises(ValueError):
         ai.parse_json("no json")
+
+
+def test_only_one_summary_sentence_allowed():
+    ev = [{"id": "E1", "date": "2026.05.06", "title": "주요사항보고서(유상증자결정)"}]
+    summary = {"전체공시_건수": 7, "조회기간": "최근 1년"}
+    passed, dropped = ai.validate_sentences([
+        {"text": "최근 1년 공시는 7건이에요.", "sources": ["SUMMARY"]},
+        {"text": "세부 내용은 원문에서 확인이 필요해요.", "sources": ["SUMMARY"]},       # 탈락: 집계 반복
+        {"text": "2026.05.06 유상증자 결정 공시가 있었어요.", "sources": ["E1"]},
+    ], ev, summary)
+    assert len(passed) == 2 and "집계만 반복" in dropped[0]
+
+
+def test_fallback_when_no_disclosure_cited(monkeypatch):
+    """12/03 실제 사례: 세 문장 모두 집계만 근거 → 규칙 브리핑으로 대체"""
+    gemini_returns(monkeypatch, [{"sentences": [
+        {"text": "컬리의 최근 1년간 전체 공시 건수는 총 3건입니다.", "sources": ["SUMMARY"]},
+        {"text": "세부적인 내용은 원문에서 확인이 필요합니다.", "sources": ["SUMMARY"]},
+    ]}])
+    r = ai.answer("컬리 최근 1년 공시 요약해줘", COMPANY, DISCLOSURES, {**INTENT, "categories": []}, "KEY")
+    assert r["mode"] == "rule" and "인용하지 않아" in r["reason"]
+
+
+def test_period_words_allowed_in_summary_sentence():
+    b = ai.dart.build_briefing(COMPANY, DISCLOSURES)
+    summary = ai.make_summary(b, COMPANY, 365)
+    passed, _ = ai.validate_sentences([{"text": "최근 1년간 공시는 3건이에요.", "sources": ["SUMMARY"]}], [], summary)
+    assert len(passed) == 1

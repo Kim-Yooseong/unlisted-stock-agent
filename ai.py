@@ -159,11 +159,13 @@ ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업의 DART 공시�
 반드시 아래 [근거 공시]와 [집계]에 있는 정보만 사용해서 사용자 질문에 한국어로 답해.
 
 규칙:
-1. 문장마다 근거가 된 공시 번호(E1, E2...)를 sources에 1개 이상 넣어. [집계]만 근거로 쓴 문장은 sources에 "SUMMARY"를 넣어.
-2. 근거 공시의 제목·날짜·분류에 없는 사실, 숫자, 금액, 전망, 이유를 지어내지 마. 공시 제목만으로 알 수 없는 내용은 "원문에서 확인이 필요하다"고 써.
-3. 매수·매도 권유, 주가 예측, "좋은 투자처" 같은 평가는 하지 마.
-4. 3~6문장, 쉬운 말로. 각 문장은 짧게.
-5. 질문과 관련된 공시가 없으면 그 사실을 SUMMARY 근거로 말해.
+1. [집계]만 근거로 쓰는 문장은 첫 문장 1개만 허용해. 그 문장의 sources는 ["SUMMARY"].
+2. 나머지 문장은 반드시 특정 근거 공시를 다뤄. 그 공시의 날짜와 제목(무슨 공시인지)을 문장에 쓰고, sources에 그 공시 번호(E1, E2...)를 넣어.
+3. 중요한 공시부터 다뤄: 위험 신호 > 상장·공모 준비 > 자금조달·지분 희석 > 최대주주·지분 변동 > 합병·분할 > 정기·감사 보고. 정기보고서는 가장 최근 1건만.
+4. 문장마다 그 공시가 투자자에게 왜 확인할 만한지 한 마디 덧붙여도 돼. 단, 공시 제목·날짜·분류에 없는 사실, 숫자, 금액, 전망, 이유는 지어내지 마. 금액이나 조건은 "원문에서 확인"이라고 써.
+5. 매수·매도 권유, 주가 예측, "좋은 투자처" 같은 평가는 하지 마.
+6. 3~6문장, 쉬운 말로. "원문을 확인하라"는 말만 있는 문장처럼 정보가 없는 문장은 쓰지 마.
+7. 질문과 관련된 공시가 없으면 그 사실을 SUMMARY 근거로 한 문장으로 말해.
 
 출력 형식(JSON): {{"sentences": [{{"text": "문장", "sources": ["E1"]}}]}}
 
@@ -199,6 +201,7 @@ def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dic
     """
     통과 조건: ① 근거 번호가 1개 이상 ② 모든 번호가 실제 근거 목록에 있음
               ③ 문장 속 숫자가 모두 근거(제목·날짜) 또는 집계 값에 들어 있음
+              ④ 집계만 근거로 한 문장은 1개까지 (12/03: AI가 공시 인용 없이 집계만 반복한 문제)
     돌려주는 값: (통과한 문장들, 버린 이유 목록)
     """
     ev = {e["id"]: e for e in evidence}
@@ -223,8 +226,11 @@ def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dic
         if extra:
             dropped.append(f"근거에 없는 숫자({', '.join(sorted(extra))}): {text}")
             continue
-        passed.append({"text": text, "sources": [x for x in sources if x in ev],
-                       "summary": "SUMMARY" in sources})
+        cited = [x for x in sources if x in ev]
+        if not cited and any(p["summary"] and not p["sources"] for p in passed):
+            dropped.append(f"집계만 반복(공시 인용 없음): {text}")
+            continue
+        passed.append({"text": text, "sources": cited, "summary": "SUMMARY" in sources})
     return passed, dropped
 
 
@@ -236,6 +242,7 @@ def make_summary(briefing: dict, company: dict, days: int) -> dict:
         "기업": company.get("corp_name", ""),
         "상장구분": dart.CORP_CLS.get(company.get("corp_cls", ""), ""),
         "조회기간_일": days,
+        "조회기간": f"최근 {days // 365}년" if days % 365 == 0 else f"최근 {days}일",  # '최근 1년' 같은 표현의 숫자 허용
         "전체공시_건수": briefing["total"],
         "분류별_건수": briefing["counts"],
     }
@@ -264,4 +271,6 @@ def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
     result["dropped"] = dropped
     if not passed:
         return {**result, "mode": "rule", "reason": "AI 문장이 근거 검증을 통과하지 못해 규칙 브리핑으로 답했어요."}
+    if evidence and not any(p["sources"] for p in passed):
+        return {**result, "mode": "rule", "reason": "AI 문장이 근거 공시를 하나도 인용하지 않아 규칙 브리핑으로 답했어요."}
     return {**result, "mode": "ai", "sentences": passed, "reason": ""}
