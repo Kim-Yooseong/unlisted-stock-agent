@@ -112,27 +112,31 @@ def ask_again(q: str):
 
 
 def explain_and_suggest(res: dict, key: str):
-    """답이 일부 지워졌거나 부족할 때: 이유(쉬운 말) + 근거로 답할 수 있는 추천 질문"""
+    """
+    ① 답이 일부 지워졌거나 부족할 때만: 이유(쉬운 말)와 일반 설명 허용 조건
+    ② 항상: 근거를 갖고 답할 수 있는 추천 질문 (누르면 이어서 질문)
+    """
     dropped = res.get("dropped", [])
     metric = any(n.startswith("📐") for n in res.get("notices", []))
     rule_mode = res.get("mode") == "rule" and res.get("reason") and "키가 없어" not in res["reason"]
-    if not (dropped or metric or rule_mode):
-        return
     with st.container(border=True):
-        st.markdown("**🤔 답이 충분히 나오지 않은 이유**")
-        reasons = ai.explain_drops(dropped)
-        if rule_mode:
-            reasons.insert(0, f"📏 {res['reason']}")
-        if metric:
-            reasons.append("📐 물어본 지표(PER·주가 등)를 계산할 데이터가 없어요. 위 안내를 참고하세요.")
-        for r in reasons:
-            st.markdown(f"- {r}")
-        st.caption("정확성을 위해 기업에 대한 사실은 출처가 있는 것만 보여줘요. 일반 상식은 아래 조건을 지킬 때만 허용해요.")
-        with st.expander("🧠 AI 일반 설명 허용 조건 · 지워진 문장 보기"):
-            st.markdown(GENERAL_RULES)
-            for d in dropped:
-                st.caption(f"🧹 {d}")
-        st.markdown("**💡 이렇게 물어보면 근거를 갖고 답할 수 있어요**")
+        if dropped or metric or rule_mode:
+            st.markdown("**🤔 답이 충분히 나오지 않은 이유**")
+            reasons = ai.explain_drops(dropped)
+            if rule_mode:
+                reasons.insert(0, f"📏 {res['reason']}")
+            if metric:
+                reasons.append("📐 물어본 지표(PER·주가 등)를 계산할 데이터가 없어요. 위 안내를 참고하세요.")
+            for r in reasons:
+                st.markdown(f"- {r}")
+            st.caption("정확성을 위해 기업에 대한 사실은 출처가 있는 것만 보여줘요. 일반 상식은 아래 조건을 지킬 때만 허용해요.")
+            with st.expander("🧠 AI 일반 설명 허용 조건 · 지워진 문장 보기"):
+                st.markdown(GENERAL_RULES)
+                for d in dropped:
+                    st.caption(f"🧹 {d}")
+            st.markdown("**💡 이렇게 물어보면 근거를 갖고 답할 수 있어요**")
+        else:
+            st.markdown("**💡 이어서 물어볼 만한 질문** · 누르면 바로 질문해요")
         qs = ai.suggest_questions(res.get("corp_name", ""), ai.question_topic(res.get("question", "")), metric)
         cols = st.columns(len(qs))
         for i, (col, q) in enumerate(zip(cols, qs)):

@@ -342,7 +342,7 @@ def suggest_questions(corp_name: str, topic: str, metric_asked: bool) -> list[st
         qs = [f"{name} 최근 정기보고서·감사보고서 언제 나왔어?", f"{name} 최근 1년 유상증자 공시 있어?",
               f"{name} 투자 전에 확인할 점 알려줘"]
     elif topic == "buy":
-        qs = [f"{name} 장외에서 거래돼?", "비상장 주식은 어떻게 사?", "전문종목은 왜 일반인이 못 사?"]
+        qs = [f"{name} 투자 전에 확인할 점 알려줘", "장외 거래 플랫폼은 뭐가 달라?", "전문종목은 왜 일반인이 못 사?"]
     elif topic == "opinion":
         qs = [f"{name} 투자 전에 확인할 점 알려줘", f"{name} 최근 지분 희석 공시 있어?",
               f"{name} 위험 신호 공시 있어?"]
