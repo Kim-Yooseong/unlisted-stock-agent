@@ -239,3 +239,24 @@ def test_buy_question_focus_and_unknown_platform_evidence():
 def test_ids_removed_from_sentence_text():
     assert ai.strip_ids("사업보고서를 냈으며, M1에 따르면 이는 실적 보고서예요.") == "사업보고서를 냈으며, 이는 실적 보고서예요."
     assert ai.strip_ids("PER과 EPS는 2026.09 기준") == "PER과 EPS는 2026.09 기준"
+
+
+# ----- 12/03: 🧠 AI 일반 설명 (출처 없이 허용하되 제한) -----
+def test_general_sentences_rules():
+    company, disc = _kurly()
+    res = ai.answer("컬리 구매 방법", company, disc, {"company": "컬리", "days": 365, "categories": []}, "")
+    summ = ai.make_summary(res["briefing"], company, 365)
+    g = lambda t: {"text": t, "sources": ["GENERAL"]}
+    ok, dropped = ai.validate_sentences([
+        g("비상장 주식은 장외 거래 플랫폼에서 증권사 계좌를 연결해 살 수 있어요."),
+        g("수수료는 0.3% 정도예요."),                       # 숫자 → 삭제
+        g("컬리는 Npay에서 살 수 있어요."),                  # 회사 이름 → 삭제
+        g("지금 사두면 오를 가능성이 커요."),                 # 전망 → 삭제
+        g("매수 주문 후 체결되면 주식이 계좌로 들어와요."),
+        g("플랫폼마다 호가가 달라 비교가 필요해요."),
+        g("통일 주권인지 먼저 확인하는 것이 좋아요."),          # 4번째 일반 설명 → 개수 초과
+    ], res["evidence"], summ)
+    assert [p["general"] for p in ok] == [True, True, True]
+    assert len(dropped) == 4
+    assert any("숫자" in d for d in dropped) and any("회사 이름" in d for d in dropped)
+    assert any("권유" in d for d in dropped) and any("개수 초과" in d for d in dropped)

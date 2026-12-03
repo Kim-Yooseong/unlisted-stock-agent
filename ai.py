@@ -334,6 +334,8 @@ ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업 정보를 브�
 5. 4~7문장, 쉬운 말로. 정보가 없는 문장은 쓰지 마.
 6. 언론 보도(S)는 "보도에 따르면"처럼 출처 성격을 드러내.
 7. 견해·전망·매수 여부를 물어도 의견 대신 사실(E, S, P)과 그 의미(M)로 답해. "근거에 정보가 없다"는 문장은 쓰지 마 (앱이 따로 안내해).
+10. 근거가 없어도 되는 '일반 설명'(비상장 주식 구매 절차, 용어 뜻처럼 누구에게나 같은 상식)은 sources를 ["GENERAL"]로 쓰고 3문장까지 허용해.
+    일반 설명에는 숫자(금액·세율·날짜·기간), 특정 회사 이름, 특정 회사에 대한 사실, 매수·매도 권유를 절대 넣지 마.
 9. 문장 안에 근거 번호(C1, E2, M1 등)나 "M1에 따르면" 같은 말을 쓰지 마. 번호는 sources에만 넣어.
 8. PER·주가 같은 지표를 물으면 그 지표 얘기는 하지 말고, 대신 확인할 수 있는 사실(최근 정기·감사보고서 등)을 알려 줘.
 
@@ -347,8 +349,9 @@ ANSWER_PROMPT = """너는 개인투자자에게 비상장 기업 정보를 브�
 
 
 FOCUS = {
-    "buy": "구매 방법·구매 가능 여부. ④ 장외 구매(P, F)를 중심으로 2~4문장만 써. 회사 소개는 한 문장 이하, "
-           "구매와 관계없는 공시는 쓰지 마. 장외 등록 근거(P)가 없으면 '등록 여부를 확인하지 못했다'고 써.",
+    "buy": "구매 방법·구매 가능 여부. ④ 장외 구매(P, F)를 중심으로 쓰고, 일반적인 구매 절차는 일반 설명(GENERAL)으로 "
+           "2~3문장 풀어 줘. 회사 소개는 한 문장 이하, 구매와 관계없는 공시는 쓰지 마. "
+           "장외 등록 근거(P)가 없으면 '등록 여부를 확인하지 못했다'고 써.",
     "opinion": "견해·전망. 의견 대신 중요한 사실(E, S, P)과 그 의미(M)를 정리해.",
     "general": "일반 브리핑. 답변 순서를 따라.",
 }
@@ -384,6 +387,16 @@ def strip_ids(text: str) -> str:
     return re.sub(r"\s{2,}", " ", _ID_PHRASE.sub("", text)).strip()
 
 
+MAX_GENERAL = 3
+_PUSH = re.compile(r"사세요|파세요|추천|유망|오를|내릴|수익을 ?낼|좋은 투자|저평가|고평가|반드시 ?사")
+
+
+def _company_words(name: str) -> list[str]:
+    """'주식회사 컬리' → ['컬리'] (일반 설명에 회사 이름이 들어갔는지 검사용)"""
+    core = re.sub(r"주식회사|\(주\)|㈜|\s", "", name or "")
+    return [core] if len(core) >= 2 else []
+
+
 def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dict) -> tuple[list[dict], list[str]]:
     """
     통과 조건: ① 근거 번호가 1개 이상 ② 모든 번호가 실제 근거 목록에 있음
@@ -404,6 +417,22 @@ def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dic
         if not sources:
             dropped.append(f"근거 없음: {text}")
             continue
+        if sources == ["GENERAL"]:
+            # 🧠 일반 설명: 출처 없이 허용하되, 숫자·회사 이름·권유가 없어야 하고 3문장까지
+            if _numbers(text):
+                dropped.append(f"일반 설명에 숫자 포함: {text}")
+            elif any(w in text.replace(" ", "") for w in _company_words(summary.get("기업", ""))):
+                dropped.append(f"일반 설명에 회사 이름 포함(회사 사실은 근거 필요): {text}")
+            elif _PUSH.search(text):
+                dropped.append(f"일반 설명에 권유·전망 표현: {text}")
+            elif sum(1 for p in passed if p.get("general")) >= MAX_GENERAL:
+                dropped.append(f"일반 설명 개수 초과: {text}")
+            else:
+                passed.append({"text": text, "sources": [], "summary": False, "general": True})
+            continue
+        sources = [x for x in sources if x != "GENERAL"]
+        if not sources:
+            continue
         if any(x != "SUMMARY" and x not in ev for x in sources):
             dropped.append(f"없는 근거 번호: {text}")
             continue
@@ -421,7 +450,7 @@ def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dic
         if not cited and any(p["summary"] and not p["sources"] for p in passed):
             dropped.append(f"집계만 반복(공시 인용 없음): {text}")
             continue
-        passed.append({"text": text, "sources": cited, "summary": "SUMMARY" in sources})
+        passed.append({"text": text, "sources": cited, "summary": "SUMMARY" in sources, "general": False})
     return passed, dropped
 
 

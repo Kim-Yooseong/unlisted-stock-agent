@@ -28,6 +28,8 @@ with st.expander("🛡️ 안전한 답변을 위한 규칙과 그 한계", expa
         "**AI 답변이 지켜야 하는 규칙**\n"
         "- 문장마다 근거(🏢 기업개황 · 📑 DART 공시 · 📰 언론 보도 · 🏦 거래 플랫폼 · 📚 가이드 · 💡 공시 해석 규칙)를 붙여야 해요.\n"
         "- 근거에 없는 내용·숫자, 의견, 매수·매도 추천은 **검증 단계에서 자동으로 지워져요.**\n"
+        "- 예외: 구매 절차·용어 뜻처럼 **특정 기업과 무관한 일반 설명**은 `🧠 AI 일반 설명` 표시를 달아 허용해요. "
+        "단, 숫자·회사 이름·매수 권유가 들어가면 지워지고 답변당 3문장까지예요.\n"
         "- 검증을 통과한 문장이 없거나 AI가 응답하지 않으면 **규칙 브리핑**으로 대신 답해요.\n\n"
         "**그래서 생기는 한계**\n"
         "- \"견해를 말해줘\"처럼 의견을 물어도 **의견은 드리지 않고**, 사실과 그 사실이 뜻하는 점(공시 해석 규칙)까지만 답해요.\n"
@@ -140,6 +142,8 @@ def render(res: dict):
         for s in res["sentences"]:
             refs = " ".join(ref(x) for x in s["sources"] if x in ev)
             tag = " `집계`" if s["summary"] and not s["sources"] else ""
+            if s.get("general"):
+                tag = " `🧠 AI 일반 설명`"
             st.markdown(f"- {s['text']} {refs}{tag}")
     else:
         st.caption(f"📏 규칙 브리핑 · {res['reason']}")
@@ -154,6 +158,9 @@ def render(res: dict):
             elif c["id"].startswith("F"):
                 st.markdown(f"- ❓ **알아둘 점**: {c['title'].split(' → ')[0]} → 투자 가이드 참고")
 
+    if res["mode"] == "ai" and any(s.get("general") for s in res["sentences"]):
+        st.caption("🧠 **AI 일반 설명** 표시 문장은 특정 기업이 아닌 일반 상식이라 출처 없이 허용했어요 "
+                   "(숫자·회사 이름·권유는 넣을 수 없게 검증). 제도와 절차는 바뀔 수 있으니 플랫폼에서 꼭 확인하세요.")
     if res["evidence"]:
         icon = {"C": "🏢", "S": "📰", "E": "📑", "P": "🏦", "F": "📚", "M": "💡"}
         with st.expander(f"📎 근거 {len(res['evidence'])}건 (🏢 기업개황 · 📰 최근 이슈 · 📑 DART 공시 · 🏦 거래 플랫폼 · 📚 가이드 · 💡 공시 해석)"):
