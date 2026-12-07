@@ -1,3 +1,5 @@
 __pycache__/
 .streamlit/secrets.toml
 .env
+.venv/
+setup_log.txt
