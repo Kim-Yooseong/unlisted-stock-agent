@@ -25,7 +25,7 @@ with st.form("search_form", border=False):
         label_visibility="collapsed",
     )
     submitted = col_btn.form_submit_button("공시 브리핑", use_container_width=True)
-st.caption("🟢 DART 실시간 연동" if DART_KEY else "⚪ DART API 키를 설정하면 실제 공시가 조회돼요")
+st.caption("🔗 DART 연동 · 실시간 연결이 안 되면 🟡 저장 데이터(기준 시각 표시)로 대체해요" if DART_KEY else "⚪ DART API 키를 설정하면 실제 공시가 조회돼요")
 if submitted and company_name.strip():
     st.session_state["pending_company"] = company_name.strip()
     st.switch_page("pages/dart_briefing.py")

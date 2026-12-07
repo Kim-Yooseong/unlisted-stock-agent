@@ -20,7 +20,7 @@ GEMINI_KEY = get_secret("GEMINI_API_KEY")
 MODELS = [m for m in [get_secret("GEMINI_MODEL")] if m] or None
 
 c1, c2 = st.columns(2)
-c1.caption("🟢 DART 자동 조회 연결됨" if DART_KEY else "⚪ DART 키 없음")
+c1.caption("🔗 DART 연동 (실시간 실패 시 🟡 저장 데이터)" if DART_KEY else "⚪ DART 키 없음")
 c2.caption("🤖 Gemini 연결됨 (문장 구성)" if GEMINI_KEY else "📏 Gemini 키 없음 → 규칙 브리핑으로 답해요")
 
 with st.expander("🛡️ 안전한 답변을 위한 규칙과 그 한계", expanded=False):
