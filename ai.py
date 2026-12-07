@@ -467,10 +467,32 @@ MAX_GENERAL = 3
 _PUSH = re.compile(r"사세요|파세요|추천|유망|오를|내릴|수익을 ?낼|좋은 투자|저평가|고평가|반드시 ?사")
 
 
+# 일반 설명에 들어가면 안 되는 기업 이름: 질문한 회사 + 종목 카드 기업 전체 + 서비스명 별칭
+# (12/07 교수님 피드백: "그 표시가 붙은 문장에는 기업 이름이 들어가지 않아야 합니다")
+ALIASES = ["토스", "업비트", "조선미녀", "티르티르", "와우패스", "솔라"]
+
+
+def _card_company_names() -> list[str]:
+    try:
+        import csv
+        from pathlib import Path
+        rows = csv.DictReader(open(Path(__file__).parent / "data" / "stocks.csv", encoding="utf-8"))
+        names = set()
+        for r in rows:
+            names.update(x for x in (r.get("기업", ""), r.get("DART검색어", "")) if x)
+        return sorted(names)
+    except OSError:
+        return []
+
+
+_CARD_NAMES = _card_company_names()
+
+
 def _company_words(name: str) -> list[str]:
-    """'주식회사 컬리' → ['컬리'] (일반 설명에 회사 이름이 들어갔는지 검사용)"""
+    """일반 설명에 들어가면 안 되는 회사 이름 목록 ('주식회사 컬리' → '컬리' + 종목 카드 기업 + 별칭)"""
     core = re.sub(r"주식회사|\(주\)|㈜|\s", "", name or "")
-    return [core] if len(core) >= 2 else []
+    words = ([core] if len(core) >= 2 else []) + _CARD_NAMES + ALIASES
+    return [w.replace(" ", "") for w in words if len(w) >= 2]
 
 
 def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dict) -> tuple[list[dict], list[str]]:

@@ -297,3 +297,18 @@ def test_gemini_503_everywhere_gives_friendly_error(monkeypatch):
         assert False
     except ai.AIError as e:
         assert "일시적으로 바빠요" in str(e)
+
+
+def test_general_blocks_any_card_company_name():
+    """12/07 교수님 피드백: 일반 설명에는 질문한 회사뿐 아니라 어떤 기업 이름도 들어가면 안 됨"""
+    company, disc = _kurly()
+    res = ai.answer("컬리 구매 방법", company, disc, {"company": "컬리", "days": 365, "categories": []}, "")
+    summ = ai.make_summary(res["briefing"], company, 365)
+    g = lambda t: {"text": t, "sources": ["GENERAL"]}
+    ok, dropped = ai.validate_sentences([
+        g("토스 같은 앱에서도 장외 주식을 볼 수 있어요."),
+        g("리벨리온처럼 비통일 주권인 회사는 거래가 어려워요."),
+        g("장외 주식은 증권사 계좌를 연결해 거래해요."),
+    ], res["evidence"], summ)
+    assert len(ok) == 1 and len(dropped) == 2
+    assert all("회사 이름" in d for d in dropped)
