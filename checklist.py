@@ -74,8 +74,9 @@ def build_checklist(stock: dict | None, briefing: dict, period: str, fins: list[
         elif share == "비통일 주권":
             add("장외 구매", WARN, f"{platforms}에 이름은 있지만 비통일 주권이라 플랫폼 거래가 막혀 있어요.", basis)
         elif "전문종목" in note:
-            add("장외 구매", WARN, f"Npay에서는 전문투자자만 살 수 있는 전문종목이에요. "
-                f"일반 투자자는 다른 플랫폼({platforms}) 시세를 함께 비교해 보세요.", basis)
+            where = "서울거래" if "서울거래 전문종목" in note else "Npay"
+            add("장외 구매", WARN, f"{where}에서는 전문투자자만 살 수 있는 전문종목이에요. "
+                f"일반 투자자가 살 수 있는지 다른 플랫폼({platforms})에서도 확인해 보세요.", basis)
         else:
             add("장외 구매", OK, f"{platforms}에서 거래 정보를 볼 수 있어요"
                 + (f" ({share})." if share else ".") + " 플랫폼마다 가격이 다를 수 있어요.", basis)
