@@ -243,19 +243,23 @@ def watch_recent(days: int = WATCH_DAYS) -> tuple[list[dict], str]:
     from db import kst_label
     codes = watch_codes()
     db = get_db()
+    note = ""
     if db:
         try:
             run = db.last_run()
             if run:
                 return db.recent_for(list(codes), days), f"🔵 DART 수집 데이터 ({kst_label(run['finished_at'])} 수집, 1시간마다 갱신)"
-        except Exception:
-            pass
+            note = " · DB 연결됨, 아직 수집 기록 없음"
+        except Exception as e:
+            note = f" · DB 조회 실패: {str(e)[:120]}"
+    else:
+        note = " · DB 미연결 (Secrets에 SUPABASE_URL·SUPABASE_ANON_KEY 없음)"
     items = []
     for code in codes:
         items += dart.snapshot_disclosures(code, days) or []
     items.sort(key=lambda d: d.get("rcept_dt", ""), reverse=True)
     created = (dart.load_snapshot() or {}).get("created", "")
-    return items, f"🟡 저장된 DART 데이터 ({created} 기준)"
+    return items, f"🟡 저장된 DART 데이터 ({created} 기준){note}"
 
 
 def render_watch_recent(limit: int = 8):
