@@ -267,12 +267,15 @@ def watch_recent(days: int = WATCH_DAYS) -> tuple[list[dict], str]:
 
 def render_watch_recent(limit: int = 8):
     """🔔 관심 기업 새 공시 (홈)"""
-    items, label = watch_recent()
+    items, label = watch_recent(30)
+    recent = [d for d in items if is_new(d.get("rcept_dt", ""), WATCH_DAYS)]
     names = watch_codes()
     with st.container(border=True):
         st.markdown(f"#### 🔔 관심 기업 새 공시 (최근 {WATCH_DAYS}일)")
-        if not items:
-            st.caption(f"최근 {WATCH_DAYS}일 동안 종목 카드 기업의 새 공시가 없어요.")
+        if not recent:
+            st.caption(f"최근 {WATCH_DAYS}일 동안 종목 카드 기업의 새 공시는 없어요. 최근 30일 공시를 보여드릴게요.")
+            recent = items[:5]
+        items = recent
         for d in items[:limit]:
             cat, icon, note = dart.classify(d.get("report_nm", ""))
             url = dart.VIEWER_URL.format(rcept_no=d.get("rcept_no", ""))
