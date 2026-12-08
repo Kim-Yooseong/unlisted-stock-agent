@@ -18,5 +18,10 @@ if not exist .streamlit\secrets.toml (
 )
 title Collector - DART to Supabase (keep open)
 echo Starting the collector... (Ctrl+C or close this window to stop)
-.venv\Scripts\python -X utf8 collector.py %*
+.venv\Scripts\python -X utf8 -u collector.py %* 2> collector_error.txt
+if errorlevel 1 (
+  echo.
+  echo [ERROR] The collector stopped. Details are in collector_error.txt
+  type collector_error.txt
+)
 pause

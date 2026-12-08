@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 setup_log.txt
 collector_log.txt
+collector_error.txt
