@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import requests
 
-TIMEOUT = 10
+TIMEOUT = 10  # 초
 
 
 class DBError(Exception):

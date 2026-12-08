@@ -108,9 +108,12 @@ def cached_financials(api_key: str, corp_code: str) -> list[dict]:
 
 
 # ----- DB(Supabase) 조회: 한국 수집기가 DART에서 받아 적재한 데이터 -----
-@st.cache_resource
 def get_db():
-    """공개용 키(읽기 전용)로 DB 연결. 키가 없으면 None (DB 단계를 건너뜀)"""
+    """
+    공개용 키(읽기 전용)로 DB 연결. 키가 없으면 None (DB 단계를 건너뜀)
+    (12/08: st.cache_resource로 연결 객체를 저장했더니, 코드 업데이트 뒤에도 예전 버전 객체를 계속 써서
+     'recent_for' 기능이 없다는 오류가 남 → 연결 객체는 가볍기 때문에 저장하지 않고 매번 만듦)
+    """
     from db import DB
     url, key = get_secret("SUPABASE_URL"), get_secret("SUPABASE_ANON_KEY")
     return DB(url, key) if url and key else None
