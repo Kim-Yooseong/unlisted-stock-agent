@@ -50,3 +50,14 @@ def test_no_recommendation_words():
     text = " ".join(i["text"] for i in items)
     for w in ("매수하세요", "매도하세요", "추천"):
         assert w not in text
+
+
+def test_mixed_platform_terms_is_ok():
+    """12/08: Npay 일반 종목 · 서울거래 전문종목 → 일반 투자자도 Npay에서 거래 가능하므로 ✅"""
+    stock = {"거래플랫폼": "Npay 비상장, 서울거래 비상장", "주권구분": "통일 주권",
+             "플랫폼비고": "Npay 일반 종목 · 서울거래 전문종목(전문투자자만 거래)",
+             "플랫폼확인일": "2026-12-08", "플랫폼확인방법": "직접 확인", "단계": ""}
+    t = _topics(checklist.build_checklist(stock, _briefing([]), "최근 1년"))
+    assert t["장외 구매"] == "ok"
+    stock["플랫폼비고"] = "Npay·서울거래 모두 전문종목(전문투자자만 거래)"
+    assert _topics(checklist.build_checklist(stock, _briefing([]), "최근 1년"))["장외 구매"] == "warn"

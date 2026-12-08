@@ -299,3 +299,12 @@ def test_snapshot_reloaded_when_file_changes(tmp_path):
     st_ = dart.SNAPSHOT_FILE.stat()
     os.utime(dart.SNAPSHOT_FILE, ns=(st_.st_atime_ns, st_.st_mtime_ns + 1_000_000))
     assert dart.load_snapshot()["created"] == "B"
+
+
+def test_alias_search_finds_registered_name():
+    """12/08: '토스'로 검색해도 DART 등록 이름 '비바리퍼블리카'가 맨 위에 나와야 함"""
+    import pandas as pd
+    df = pd.DataFrame({"corp_code": ["1", "2", "3"], "corp_name": ["토스뱅크", "비바리퍼블리카", "토스증권"],
+                       "stock_code": ["", "", ""]})
+    r = dart.search_companies(df, "토스")
+    assert r.iloc[0]["corp_name"] == "비바리퍼블리카" and len(r) == 3

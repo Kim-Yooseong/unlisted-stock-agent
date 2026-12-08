@@ -138,6 +138,11 @@ def download_corp_codes(api_key: str) -> pd.DataFrame:
     return df
 
 
+# 서비스 이름 → DART 등록 회사 이름 (12/08: 장외 플랫폼에도 '토스'가 아닌 '비바리퍼블리카'로 등록돼 있음)
+ALIASES = {"토스": "비바리퍼블리카", "업비트": "두나무", "조선미녀": "구다이글로벌", "티르티르": "구다이글로벌",
+           "와우패스": "오렌지스퀘어", "마켓컬리": "컬리"}
+
+
 def search_companies(corp_df: pd.DataFrame, query: str, limit: int = 20,
                      preferred: set[str] | None = None) -> pd.DataFrame:
     """
@@ -148,10 +153,14 @@ def search_companies(corp_df: pd.DataFrame, query: str, limit: int = 20,
     if not q or corp_df.empty:
         return corp_df.head(0)
     names = corp_df["corp_name"].map(_normalize)
-    hits = corp_df[names.str.contains(q, regex=False)].copy()
+    target = _normalize(ALIASES.get(q, ""))  # 별칭이면 실제 회사 이름도 함께 찾기
+    mask = names.str.contains(q, regex=False)
+    if target:
+        mask = mask | (names == target)
+    hits = corp_df[mask].copy()
     if hits.empty:
         return hits
-    hits["_exact"] = hits["corp_name"].map(_normalize) == q
+    hits["_exact"] = hits["corp_name"].map(_normalize).isin({q, target} - {""})
     hits["_known"] = hits["corp_code"].isin(preferred or set())
     hits["_len"] = hits["corp_name"].str.len()
     hits = hits.sort_values(["_exact", "_known", "_len"], ascending=[False, False, True])

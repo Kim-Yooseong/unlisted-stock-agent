@@ -73,8 +73,12 @@ def build_checklist(stock: dict | None, briefing: dict, period: str, fins: list[
                 "개인 간 거래를 권유받으면 사기 가능성부터 의심하세요.", basis)
         elif share == "비통일 주권":
             add("장외 구매", WARN, f"{platforms}에 이름은 있지만 비통일 주권이라 플랫폼 거래가 막혀 있어요.", basis)
+        elif "전문종목" in note and "일반" in note:
+            # 플랫폼마다 다름: 한 곳은 일반 종목, 다른 곳은 전문종목 → 일반 투자자도 일반 종목인 곳에서 거래 가능
+            add("장외 구매", OK, f"{platforms}에서 거래 정보를 볼 수 있어요. 플랫폼마다 조건이 달라요: {note}. "
+                "일반 투자자는 '일반 종목'으로 등록된 플랫폼을 이용하세요.", basis)
         elif "전문종목" in note:
-            where = "서울거래" if "서울거래 전문종목" in note else "Npay"
+            where = "Npay·서울거래" if "모두 전문종목" in note else ("서울거래" if "서울거래 전문종목" in note else "Npay")
             add("장외 구매", WARN, f"{where}에서는 전문투자자만 살 수 있는 전문종목이에요. "
                 f"일반 투자자가 살 수 있는지 다른 플랫폼({platforms})에서도 확인해 보세요.", basis)
         else:
