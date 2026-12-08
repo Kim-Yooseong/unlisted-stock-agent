@@ -178,8 +178,7 @@ def render(res: dict, key: str = "new"):
                + (f" · 같은 이름 기업 {res['other_matches']}곳 더 있음 → 공시 브리핑 메뉴에서 고를 수 있어요" if res["other_matches"] else ""))
 
     src = res.get("source", {"type": "live"})
-    if src["type"] != "live":
-        show_source(src)
+    show_source(src)  # 🟢 실시간도 표시 (12/08: 실시간일 때 아무 표시가 없어 헷갈림)
     for n in res.get("notices", []):
         st.info(n)
     ev = {e["id"]: e for e in res["evidence"]}
@@ -190,7 +189,7 @@ def render(res: dict, key: str = "new"):
         return f"[[{num[x]}]]({e['url']})" if e.get("url") else f"[{num[x]}]"
 
     if res["mode"] == "ai":
-        st.caption("🤖 문장 구성: Gemini · 📑 사실: DART" + ({"snapshot": " (저장 데이터)", "db": " (DB 수집 데이터)"}.get(src["type"], ""))
+        st.caption("🤖 문장 구성: Gemini · 📑 사실: DART" + ({"snapshot": " (🟡 저장 데이터)", "db": " (🔵 DB 수집 데이터)", "live": " (🟢 실시간)"}.get(src["type"], ""))
                    + (" · 📊 재무(DART)" if any(e["id"].startswith("K") for e in res["evidence"]) else "")
                    + " · 종목 정보 · 투자 가이드")
         total, kept = res.get("total_ai", 0), len(res["sentences"])
