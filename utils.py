@@ -1,4 +1,5 @@
 """
+# (12/08) 새 공시 알림 함수 추가: is_new, watch_recent, render_watch_recent
 여러 페이지에서 같이 쓰는 기능 모음
 """
 import os
