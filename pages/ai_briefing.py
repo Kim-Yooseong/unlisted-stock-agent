@@ -8,7 +8,7 @@ import streamlit as st
 import ai
 import dart
 import faq
-from utils import (PLATFORMS, fetch_financials, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
+from utils import (PLATFORMS, request_and_wait, show_source, fetch_financials, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, load_csv, load_faq, render_checklist, render_faq, show_disclaimer, stock_context)
 
 st.title("💬 AI 브리핑")
@@ -73,11 +73,21 @@ def run_pipeline(question: str) -> dict:
         if matches.empty:
             return {"kind": "notfound", "company": intent["company"], "intent": intent, "intent_by": intent_by}
         corp = matches.iloc[0]
+    except dart.DartError as e:
+        return {"kind": "error", "text": str(e)}
+    try:
         company, src = fetch_company(DART_KEY, corp["corp_code"])
-        company = company or {"corp_name": corp["corp_name"]}
         disclosures, src2 = fetch_disclosures(DART_KEY, corp["corp_code"], intent["days"])
     except dart.DartError as e:
-        return {"kind": "error", "text": f"{e}\n\n" + "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 14개 기업과 컬리는 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."}
+        # 실시간·DB·저장 데이터 어디에도 없음 → 한국 수집기에 수집 요청 후 기다림
+        result = request_and_wait(corp["corp_code"], corp["corp_name"])
+        if result != "done":
+            why = {"timeout": "한국 수집기가 응답하지 않아요. 수집기 PC가 켜지면 요청이 처리되니 잠시 후 다시 물어봐 주세요.",
+                   "nodb": "이 기업은 저장된 DART 데이터도 없어요."}.get(result, f"수집기가 이 기업을 받지 못했어요: {result[6:]}")
+            return {"kind": "error", "text": f"{e}\n\n{why}"}
+        company, src = fetch_company(DART_KEY, corp["corp_code"])
+        disclosures, src2 = fetch_disclosures(DART_KEY, corp["corp_code"], intent["days"])
+    company = company or {"corp_name": corp["corp_name"]}
 
     # ③④⑤ 문장 구성·검증·대체 — 종목 카드 기업이면 최근 이슈·거래 플랫폼·가이드도 근거로 넘김
     stock, guide_items = stock_context(corp["corp_code"], corp["corp_name"])
@@ -89,7 +99,7 @@ def run_pipeline(question: str) -> dict:
     fins, _ = fetch_financials(DART_KEY, corp["corp_code"])
     result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS, stock=stock, faqs=guide_items,
                        fins=fins)
-    source = src2 if src2["type"] == "snapshot" else src
+    source = dart.pick_source(src, src2)
     # ⑥ 투자 전 체크리스트용: 질문 기간과 상관없이 최근 1년 공시로 판단 (규칙, 캐시 사용)
     year = disclosures if intent["days"] >= 365 else fetch_disclosures(DART_KEY, corp["corp_code"], 365)[0]
     check_briefing = dart.build_briefing(company, year, 365)
@@ -168,8 +178,8 @@ def render(res: dict, key: str = "new"):
                + (f" · 같은 이름 기업 {res['other_matches']}곳 더 있음 → 공시 브리핑 메뉴에서 고를 수 있어요" if res["other_matches"] else ""))
 
     src = res.get("source", {"type": "live"})
-    if src["type"] == "snapshot":
-        st.warning(dart.source_label(src))
+    if src["type"] != "live":
+        show_source(src)
     for n in res.get("notices", []):
         st.info(n)
     ev = {e["id"]: e for e in res["evidence"]}
@@ -180,7 +190,7 @@ def render(res: dict, key: str = "new"):
         return f"[[{num[x]}]]({e['url']})" if e.get("url") else f"[{num[x]}]"
 
     if res["mode"] == "ai":
-        st.caption("🤖 문장 구성: Gemini · 📑 사실: DART" + (" (저장 데이터)" if src["type"] == "snapshot" else "")
+        st.caption("🤖 문장 구성: Gemini · 📑 사실: DART" + ({"snapshot": " (저장 데이터)", "db": " (DB 수집 데이터)"}.get(src["type"], ""))
                    + (" · 📊 재무(DART)" if any(e["id"].startswith("K") for e in res["evidence"]) else "")
                    + " · 종목 정보 · 투자 가이드")
         total, kept = res.get("total_ai", 0), len(res["sentences"])

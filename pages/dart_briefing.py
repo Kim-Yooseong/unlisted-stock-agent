@@ -7,7 +7,7 @@ from datetime import date
 import streamlit as st
 
 import dart
-from utils import (fetch_financials, render_financials, render_checklist, stock_context, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
+from utils import (request_and_wait, show_source, fetch_financials, render_financials, render_checklist, stock_context, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, show_disclaimer)
 
 NO_SNAPSHOT_MSG = "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 14개 기업과 컬리는 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."
@@ -82,20 +82,37 @@ else:
     idx = 0
 corp = matches.iloc[idx]
 
+first_error = None
 with st.spinner(f"{corp['corp_name']}의 DART 공시를 조회하는 중이에요..."):
     try:
         company, src = fetch_company(api_key, corp["corp_code"])
         disclosures, src2 = fetch_disclosures(api_key, corp["corp_code"], days)
     except dart.DartError as e:
-        st.error(str(e))
-        st.info(NO_SNAPSHOT_MSG)
+        first_error = e
+        company = None
+
+if first_error is not None:
+    # 실시간·DB·저장 데이터 어디에도 없음 → 한국 수집기에 수집 요청 (요청 대기열)
+    result = request_and_wait(corp["corp_code"], corp["corp_name"])
+    if result == "done":
+        company, src = fetch_company(api_key, corp["corp_code"])
+        disclosures, src2 = fetch_disclosures(api_key, corp["corp_code"], days)
+    else:
+        st.error(str(first_error))
+        if result == "timeout":
+            st.info("⏳ 한국 수집기가 응답하지 않아요. 수집기 PC가 꺼져 있으면 요청이 쌓여 있다가, 켜지면 처리돼요. "
+                    "잠시 후 다시 검색해 보세요.")
+        elif result.startswith("error:"):
+            st.info(f"수집기가 이 기업을 받지 못했어요: {result[6:]}")
+        else:
+            st.info(NO_SNAPSHOT_MSG)
         show_disclaimer()
         st.stop()
 
 company = company or {"corp_name": corp["corp_name"]}
 briefing = dart.build_briefing(company, disclosures, days)
-source = src2 if src2["type"] == "snapshot" else src
-(st.warning if source["type"] == "snapshot" else st.caption)(dart.source_label(source))
+source = dart.pick_source(src, src2)
+show_source(source)
 
 # ----- 1) 기업 기본 정보 -----
 st.subheader(briefing["headline"])
@@ -116,7 +133,7 @@ with st.container(border=True):
     st.markdown("#### 📝 핵심 공시 브리핑")
     for p in briefing["points"]:
         st.markdown(f"- {p}")
-    when = f"저장 데이터 {source['created']} 기준" if source["type"] == "snapshot" else f"조회일 {date.today():%Y.%m.%d}"
+    when = dart.source_when(source)
     st.caption(f"출처: 금융감독원 전자공시시스템(DART) · {when}")
 
 # ----- 2-1) 재무 실적 (DART 주요계정) -----

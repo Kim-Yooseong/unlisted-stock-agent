@@ -69,7 +69,8 @@ with left:
                 market = dart.CORP_CLS.get(d.get("corp_cls", ""), "")
                 url = dart.VIEWER_URL.format(rcept_no=d.get("rcept_no", ""))
                 st.markdown(f"**{dart.fmt_date(d.get('rcept_dt', ''))}** · [{d.get('corp_name', '')}]({url}) — {market}")
-            st.caption(("🟢 DART 자동 조회" if src["type"] == "live" else f"🟡 저장된 DART 데이터 ({src['created']} 기준)")
+            st.caption({"live": "🟢 DART 자동 조회", "db": f"🔵 DART 수집 데이터 ({src.get('collected', '')} 수집)"}.get(
+                src["type"], f"🟡 저장된 DART 데이터 ({src.get('created', '')} 기준)")
                        + f" · 총 {len(offerings)}건")
         else:
             st.markdown("#### 🚀 상장 예비심사 청구 기업")

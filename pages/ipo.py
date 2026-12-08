@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 import dart
-from utils import fetch_offerings, get_secret, load_csv, show_disclaimer
+from utils import show_source, fetch_offerings, get_secret, load_csv, show_disclaimer
 
 st.title("📅 IPO 일정")
 st.caption("상장 예비심사 청구 → 승인 → 증권신고서 제출 → 공모주 청약 → 상장 순서로 진행돼요.")
@@ -22,7 +22,7 @@ if not api_key:
 else:
     try:
         offerings, src = fetch_offerings(api_key, days)
-        (st.warning if src["type"] == "snapshot" else st.caption)(dart.source_label(src))
+        show_source(src)
     except dart.DartError as e:
         offerings = []
         st.error(str(e))

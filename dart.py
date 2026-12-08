@@ -453,30 +453,67 @@ def snapshot_offerings(days: int) -> list[dict] | None:
     return [d for d in snap["offerings"] if d.get("rcept_dt", "") >= since]
 
 
-def with_fallback(live, snap):
+def with_fallback(live, snap, db=None):
     """
-    실시간 조회(live)를 먼저 하고, 실패하면 저장 데이터(snap)로 대체합니다.
+    실시간 조회(live) → DB 적재 데이터(db) → 저장 데이터(snap) 순서로 시도합니다.
     돌려주는 값: (데이터, 출처 정보)
-      출처 정보 = {"type": "live"} 또는 {"type": "snapshot", "created": 기준 시각, "reason": 실패 이유}
+      출처 정보 = {"type": "live"}
+               | {"type": "db", "collected": 수집 시각, "reason": ...}        ← 한국 수집기가 DART에서 받아 적재한 데이터
+               | {"type": "snapshot", "created": 기준 시각, "reason": ...}   ← 미리 받아 둔 저장 데이터
+    db 는 (데이터, 수집 시각) 또는 None(적재된 적 없음)을 돌려주는 함수입니다.
     """
     global _down_until
+
+    def from_db():
+        if db is None:
+            return None
+        try:
+            return db()
+        except Exception:  # DB 문제로 화면이 멈추지 않게 (다음 단계로 넘어감)
+            return None
+
     snap_data = snap()
     snapshot_info = {"type": "snapshot", "created": (load_snapshot() or {}).get("created", "")}
-    if snap_data is not None and time.time() < _down_until:
-        return snap_data, {**snapshot_info, "reason": "DART 실시간 연결이 최근 실패해 저장 데이터를 사용 중"}
+    if time.time() < _down_until:
+        r = from_db()
+        if r is not None:
+            return r[0], {"type": "db", "collected": r[1], "reason": "DART 실시간 연결이 최근 실패해 DB 데이터를 사용 중"}
+        if snap_data is not None:
+            return snap_data, {**snapshot_info, "reason": "DART 실시간 연결이 최근 실패해 저장 데이터를 사용 중"}
     try:
         return live(), {"type": "live"}
     except DartError as e:
+        _down_until = time.time() + DOWN_MINUTES * 60
+        r = from_db()
+        if r is not None:
+            return r[0], {"type": "db", "collected": r[1], "reason": str(e)}
         if snap_data is None:
             raise
-        _down_until = time.time() + DOWN_MINUTES * 60
         return snap_data, {**snapshot_info, "reason": str(e)}
 
 
 def source_label(src: dict) -> str:
     if src.get("type") == "snapshot":
         return f"🟡 저장된 DART 데이터 ({src.get('created', '')} 기준) · 실시간 연결이 안 돼 대체했어요"
+    if src.get("type") == "db":
+        return (f"🔵 DART 수집 데이터 ({src.get('collected', '')} 수집) · 한국 수집기가 DART에서 받아 DB에 적재한 데이터예요"
+                " (1시간마다 갱신)")
     return "🟢 DART 실시간 조회"
+
+
+def source_when(src: dict) -> str:
+    """출처 문구 뒤에 붙는 기준 시각"""
+    if src.get("type") == "snapshot":
+        return f"저장 데이터 {src.get('created', '')} 기준"
+    if src.get("type") == "db":
+        return f"DB 수집 {src.get('collected', '')} 기준"
+    return f"조회일 {date.today():%Y.%m.%d}"
+
+
+def pick_source(*srcs: dict) -> dict:
+    """여러 조회 중 가장 '오래된' 출처를 화면에 표시 (snapshot > db > live)"""
+    rank = {"snapshot": 2, "db": 1, "live": 0}
+    return max(srcs, key=lambda s: rank.get(s.get("type"), 0))
 
 
 def _dedupe(items: list[dict]) -> list[dict]:

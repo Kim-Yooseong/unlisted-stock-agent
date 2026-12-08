@@ -106,29 +106,125 @@ def cached_financials(api_key: str, corp_code: str) -> list[dict]:
     return financials.fetch_live(api_key, corp_code)
 
 
-# ----- 실시간 조회 → 실패하면 저장된 DART 데이터로 대체. (데이터, 출처 정보)를 돌려줌 -----
+# ----- DB(Supabase) 조회: 한국 수집기가 DART에서 받아 적재한 데이터 -----
+@st.cache_resource
+def get_db():
+    """공개용 키(읽기 전용)로 DB 연결. 키가 없으면 None (DB 단계를 건너뜀)"""
+    from db import DB
+    url, key = get_secret("SUPABASE_URL"), get_secret("SUPABASE_ANON_KEY")
+    return DB(url, key) if url and key else None
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def db_company(corp_code: str):
+    from db import kst_label
+    r = get_db().company(corp_code)
+    return (r[0], kst_label(r[1])) if r else None
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def db_disclosures(corp_code: str, days: int):
+    from db import kst_label
+    db = get_db()
+    r = db.company(corp_code)  # 적재된 적 있는 기업만 (없으면 None → 다음 단계)
+    return (db.disclosures(corp_code, days), kst_label(r[1])) if r else None
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def db_financials(corp_code: str):
+    import financials
+    from db import kst_label
+    db = get_db()
+    r = db.company(corp_code)
+    if not r:
+        return None
+    parsed = [f for f in (financials.parse(x["items"], x["reprt_code"], x["bsns_year"])
+                          for x in db.financial_rows(corp_code)) if f]
+    return financials.pick(parsed), kst_label(r[1])
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def db_offerings(days: int):
+    from db import kst_label
+    db = get_db()
+    run = db.last_run()
+    return (db.offerings(days), kst_label(run["finished_at"])) if run else None
+
+
+def _db(fn, *args):
+    return (lambda: fn(*args)) if get_db() else None
+
+
+def clear_db_cache():
+    for f in (db_company, db_disclosures, db_financials, db_offerings):
+        f.clear()
+
+
+# ----- 실시간 조회 → DB 적재 데이터 → 저장 데이터 순서로 대체. (데이터, 출처 정보)를 돌려줌 -----
 def fetch_company(api_key: str, corp_code: str):
     return dart.with_fallback(lambda: cached_company_info(api_key, corp_code),
-                              lambda: dart.snapshot_company(corp_code))
+                              lambda: dart.snapshot_company(corp_code), _db(db_company, corp_code))
 
 
 def fetch_disclosures(api_key: str, corp_code: str, days: int):
     return dart.with_fallback(lambda: cached_disclosures(api_key, corp_code, days),
-                              lambda: dart.snapshot_disclosures(corp_code, days))
+                              lambda: dart.snapshot_disclosures(corp_code, days), _db(db_disclosures, corp_code, days))
 
 
 def fetch_financials(api_key: str, corp_code: str):
-    """재무 주요계정 (실시간 → 저장 데이터). 숫자가 없으면 빈 목록."""
+    """재무 주요계정 (실시간 → DB → 저장 데이터). 숫자가 없으면 빈 목록."""
     try:
         return dart.with_fallback(lambda: cached_financials(api_key, corp_code),
-                                  lambda: dart.snapshot_financials(corp_code))
+                                  lambda: dart.snapshot_financials(corp_code), _db(db_financials, corp_code))
     except dart.DartError:
         return [], {"type": "none"}
 
 
 def fetch_offerings(api_key: str, days: int):
     return dart.with_fallback(lambda: cached_recent_offerings(api_key, days),
-                              lambda: dart.snapshot_offerings(days))
+                              lambda: dart.snapshot_offerings(days), _db(db_offerings, days))
+
+
+def request_and_wait(corp_code: str, corp_name: str, wait_sec: int = 45) -> str:
+    """
+    실시간·DB·저장 데이터 어디에도 없는 기업 → DB 요청 대기열에 넣고 수집기가 처리할 때까지 기다림
+    돌려주는 값: "done" | "error:<이유>" | "timeout" | "nodb"
+    """
+    import time
+    from db import DBError
+    db = get_db()
+    if db is None:
+        return "nodb"
+    try:
+        db.request_fetch(corp_code, corp_name)
+        bar = st.progress(0.0, text=f"'{corp_name}'은(는) 아직 DB에 없어서 한국 수집기에 DART 수집을 요청했어요…")
+        for i in range(wait_sec // 3):
+            time.sleep(3)
+            r = db.request_status(corp_code) or {}
+            bar.progress(min(1.0, (i + 1) * 3 / wait_sec),
+                         text=f"수집기가 DART에서 받아 DB에 적재하는 중이에요… ({(i + 1) * 3}초)")
+            if r.get("status") == "done":
+                bar.empty()
+                clear_db_cache()
+                return "done"
+            if r.get("status") == "error":
+                bar.empty()
+                return f"error:{r.get('error', '')}"
+        bar.empty()
+        return "timeout"
+    except DBError as e:
+        return f"error:{e}"
+
+
+def show_source(src: dict):
+    """출처 표시: 저장 데이터는 노란 경고, DB 수집 데이터는 파란 안내, 실시간은 작은 글씨"""
+    label = dart.source_label(src)
+    if src.get("type") == "snapshot":
+        st.warning(label)
+    elif src.get("type") == "db":
+        st.info(label)
+    else:
+        st.caption(label)
 
 
 def load_csv(name: str) -> pd.DataFrame:
@@ -297,6 +393,6 @@ def render_financials(fins: list[dict], src: dict, reports_note: str = ""):
                 cols[3].metric("부채비율", "자본잠식")
             elif f.get("부채비율") is not None:
                 cols[3].metric("부채비율", f"{f['부채비율']}%")
-        label = dart.source_label(src) if src.get("type") in ("live", "snapshot") else ""
+        label = dart.source_label(src) if src.get("type") in ("live", "snapshot", "db") else ""
         st.caption(f"출처: 금융감독원 DART 단일회사 주요계정 API · {label} · 성장률·부채비율은 앱이 계산한 값이에요. "
                    "금액은 억원 단위로 반올림했어요.")
