@@ -8,7 +8,7 @@ import streamlit as st
 
 import dart
 import manual_data as md
-from utils import (PLATFORMS, fetch_offerings, freshness_badge, get_secret,
+from utils import (render_watch_recent, PLATFORMS, fetch_offerings, freshness_badge, get_secret,
                    load_csv, show_disclaimer)
 
 DART_KEY = get_secret("DART_API_KEY")
@@ -106,6 +106,9 @@ with right:
                 st.markdown(f"**{row['기업']}** · {row['섹터']} · {row['단계']}")
             st.caption(f"총 {len(stocks)}개 기업 · 언론 보도 기준 · 투자 추천이 아닙니다.")
             st.page_link("pages/stock_cards.py", label="종목 카드 14개 보기 →")
+
+# ④-2 관심 기업 새 공시 (수집기가 적재한 DB에서 한 번에 조회)
+render_watch_recent()
 
 # ⑤ 비상장 뉴스 — 기사를 수집하지 않고 네이버 뉴스 검색 결과로 연결 (약관상 AI 활용 제한)
 with st.container(border=True):

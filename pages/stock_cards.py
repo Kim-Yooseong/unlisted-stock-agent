@@ -4,7 +4,7 @@
 """
 import streamlit as st
 
-from utils import PLATFORMS, freshness_badge, load_csv, show_disclaimer, why_faq
+from utils import PLATFORMS, WATCH_DAYS, freshness_badge, load_csv, show_disclaimer, watch_recent, why_faq
 
 st.title("🗂️ 종목 카드")
 st.caption("최근 상장 절차를 밟거나 투자 유치·장외 거래로 주목받는 비상장 기업이에요. "
@@ -35,6 +35,12 @@ def platform_text(s) -> str:
     return " · ".join(links) + checked
 
 
+# ----- 관심 기업 최근 공시 (DB 한 번 조회) -----
+recent_items, recent_label = watch_recent()
+recent_by_code = {}
+for d in recent_items:
+    recent_by_code.setdefault(d.get("corp_code", ""), []).append(d)
+
 # ----- 카드 (한 줄에 2개) -----
 rows = [view.iloc[i:i + 2] for i in range(0, len(view), 2)]
 for pair in rows:
@@ -57,6 +63,15 @@ for pair in rows:
                 st.session_state["guide_focus"] = why[0]
                 st.switch_page("pages/guide.py")
             st.caption(f"✋ 출처: [{s['출처명']}]({s['출처URL']}) · 확인일 {s['확인일']} ({freshness_badge(s['확인일'])})")
+            code = str(s.get("DART고유번호", "")).split(".")[0].zfill(8)
+            new_items = recent_by_code.get(code, [])
+            if new_items:
+                latest = new_items[0]
+                dt = latest.get("rcept_dt", "")
+                st.markdown(f"🆕 **최근 {WATCH_DAYS}일 새 공시 {len(new_items)}건** · "
+                            f"[{latest.get('report_nm', '').strip()}](https://dart.fss.or.kr/dsaf001/main.do?rcpNo={latest.get('rcept_no', '')}) "
+                            f"({dt[4:6]}/{dt[6:]})")
+            st.caption(f"🔔 새 공시 휴대폰 알림: DART 앱 → My공시설정에 '{s['DART검색어']}' 등록")
             if st.button("🔎 DART 공시 브리핑 보기", key=f"dart_{s['기업']}", use_container_width=True):
                 st.session_state["pending_company"] = s["DART검색어"]
                 st.switch_page("pages/dart_briefing.py")

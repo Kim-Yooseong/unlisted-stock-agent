@@ -216,6 +216,68 @@ def request_and_wait(corp_code: str, corp_name: str, wait_sec: int = 45) -> str:
         return f"error:{e}"
 
 
+NEW_DAYS = 3      # 이 기간 안에 올라온 공시는 🆕
+WATCH_DAYS = 7    # 홈의 '관심 기업 새 공시' 기간
+
+
+def is_new(rcept_dt: str, days: int = NEW_DAYS) -> bool:
+    """접수일이 최근 N일 안이면 True (🆕 표시)"""
+    from datetime import date, timedelta
+    return (rcept_dt or "") >= (date.today() - timedelta(days=days)).strftime("%Y%m%d")
+
+
+def watch_codes() -> dict[str, str]:
+    """종목 카드 기업의 {DART 고유번호: 카드 이름}"""
+    df = load_csv("stocks.csv").fillna("")
+    return {str(r["DART고유번호"]).split(".")[0].zfill(8): r["기업"] for _, r in df.iterrows() if str(r["DART고유번호"]).strip()}
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def watch_recent(days: int = WATCH_DAYS) -> tuple[list[dict], str]:
+    """
+    관심 기업(종목 카드)의 최근 공시. DB가 있으면 한 번의 조회로, 없으면 저장 데이터에서.
+    (실시간 DART를 14번 부르지 않으려고 DB·저장 데이터만 사용)
+    돌려주는 값: (공시 목록, 출처 문구)
+    """
+    from db import kst_label
+    codes = watch_codes()
+    db = get_db()
+    if db:
+        try:
+            run = db.last_run()
+            if run:
+                return db.recent_for(list(codes), days), f"🔵 DART 수집 데이터 ({kst_label(run['finished_at'])} 수집, 1시간마다 갱신)"
+        except Exception:
+            pass
+    items = []
+    for code in codes:
+        items += dart.snapshot_disclosures(code, days) or []
+    items.sort(key=lambda d: d.get("rcept_dt", ""), reverse=True)
+    created = (dart.load_snapshot() or {}).get("created", "")
+    return items, f"🟡 저장된 DART 데이터 ({created} 기준)"
+
+
+def render_watch_recent(limit: int = 8):
+    """🔔 관심 기업 새 공시 (홈)"""
+    items, label = watch_recent()
+    names = watch_codes()
+    with st.container(border=True):
+        st.markdown(f"#### 🔔 관심 기업 새 공시 (최근 {WATCH_DAYS}일)")
+        if not items:
+            st.caption(f"최근 {WATCH_DAYS}일 동안 종목 카드 기업의 새 공시가 없어요.")
+        for d in items[:limit]:
+            cat, icon, note = dart.classify(d.get("report_nm", ""))
+            url = dart.VIEWER_URL.format(rcept_no=d.get("rcept_no", ""))
+            badge = "🆕 " if is_new(d.get("rcept_dt", "")) else ""
+            name = names.get(d.get("corp_code", ""), d.get("corp_name", ""))
+            st.markdown(f"{badge}**{dart.fmt_date(d.get('rcept_dt', ''))}** · **{name}** · "
+                        f"[{d.get('report_nm', '').strip()}]({url})  \n<span style='font-size:.85em;opacity:.75'>"
+                        f"{icon} {cat} — {note}</span>", unsafe_allow_html=True)
+        if len(items) > limit:
+            st.caption(f"외 {len(items) - limit}건은 종목 카드나 공시 브리핑에서 확인하세요.")
+        st.caption(f"{label} · 🆕 = 최근 {NEW_DAYS}일 · 휴대폰 푸시 알림은 금융감독원 DART 앱 'My공시설정'에 관심 기업을 등록하면 받을 수 있어요 (최대 20개사).")
+
+
 def show_source(src: dict):
     """출처 표시: 저장 데이터는 노란 경고, DB 수집 데이터는 파란 안내, 실시간은 작은 글씨"""
     label = dart.source_label(src)

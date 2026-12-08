@@ -7,7 +7,7 @@ from datetime import date
 import streamlit as st
 
 import dart
-from utils import (request_and_wait, show_source, fetch_financials, render_financials, render_checklist, stock_context, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
+from utils import (is_new, NEW_DAYS, request_and_wait, show_source, fetch_financials, render_financials, render_checklist, stock_context, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, show_disclaimer)
 
 NO_SNAPSHOT_MSG = "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 14개 기업과 컬리는 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."
@@ -150,10 +150,14 @@ render_checklist(stock, briefing, period, fins)
 # ----- 3) 분류별 공시 목록 -----
 if briefing["groups"]:
     st.markdown("#### 🗂️ 분류별 공시 목록")
+    new_cnt = sum(1 for items in briefing["groups"].values() for d in items if is_new(d.get("rcept_dt", "")))
+    if new_cnt:
+        st.success(f"🆕 최근 {NEW_DAYS}일 안에 올라온 새 공시가 {new_cnt}건 있어요.")
     for cat, items in briefing["groups"].items():
         with st.expander(f"{items[0]['icon']} {cat} ({len(items)}건)", expanded=cat != "기타 공시" and len(items) <= 5):
             for d in items[:30]:
-                st.markdown(f"- {d['date']} · [{d['report_nm'].strip()}]({d['url']}) · 제출: {d.get('flr_nm', '')}")
+                badge = "🆕 " if is_new(d.get("rcept_dt", "")) else ""
+                st.markdown(f"- {badge}{d['date']} · [{d['report_nm'].strip()}]({d['url']}) · 제출: {d.get('flr_nm', '')}")
             if len(items) > 30:
                 st.caption(f"외 {len(items) - 30}건은 DART에서 확인해 주세요.")
 

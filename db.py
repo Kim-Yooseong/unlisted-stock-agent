@@ -85,6 +85,13 @@ class DB:
                                            "select": "raw", "order": "rcept_dt.desc", "limit": "1000"})
         return [r["raw"] for r in rows]
 
+    def recent_for(self, corp_codes: list[str], days: int, limit: int = 100) -> list[dict]:
+        """여러 기업의 최근 공시를 한 번에 (관심 기업 새 공시용)"""
+        since = (date.today() - timedelta(days=days)).strftime("%Y%m%d")
+        rows = self.select("disclosures", {"corp_code": f"in.({','.join(corp_codes)})", "rcept_dt": f"gte.{since}",
+                                           "select": "raw", "order": "rcept_dt.desc", "limit": str(limit)})
+        return [r["raw"] for r in rows]
+
     def financial_rows(self, corp_code: str) -> list[dict]:
         return self.select("financials", {"corp_code": f"eq.{corp_code}",
                                           "select": "bsns_year,reprt_code,items"})

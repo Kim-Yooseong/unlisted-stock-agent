@@ -83,3 +83,19 @@ def test_collector_first_run_is_not_flooded_with_new(monkeypatch):
 def test_watch_list_has_card_and_snapshot_codes():
     codes = collector.watch_list()
     assert "01753163" in codes and "01153956" in codes and all(len(c) == 8 for c in codes)
+
+
+def test_recent_for_queries_many_companies_once(monkeypatch):
+    """12/08: 관심 기업 새 공시는 DB 한 번 조회로 (기업별로 14번 부르지 않음)"""
+    calls = []
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return [{"raw": {"rcept_no": "1"}}]
+
+    monkeypatch.setattr(dbmod.requests, "get", lambda url, params, headers, timeout: (calls.append(params), R())[1])
+    out = dbmod.DB("https://a.supabase.co", "sb_publishable_x").recent_for(["00000001", "00000002"], 7)
+    assert out == [{"rcept_no": "1"}] and len(calls) == 1
+    assert calls[0]["corp_code"] == "in.(00000001,00000002)" and calls[0]["rcept_dt"].startswith("gte.")
