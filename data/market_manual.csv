@@ -1,9 +1,14 @@
 플랫폼,순위,기업,지표,값,단위,출처,출처URL,확인일,확인방법
-Npay 비상장,1,두나무,기준가 (거래 많은 순),269000,원,주간비상장(뉴스레터),https://maily.so/privatemarkets/posts/32z8dlkprn4,2026-07-24,언론 보도 인용
-Npay 비상장,2,야놀자,기준가 (거래 많은 순),15800,원,주간비상장(뉴스레터),https://maily.so/privatemarkets/posts/32z8dlkprn4,2026-07-24,언론 보도 인용
-Npay 비상장,3,빗썸,기준가 (거래 많은 순),195000,원,주간비상장(뉴스레터),https://maily.so/privatemarkets/posts/32z8dlkprn4,2026-07-24,언론 보도 인용
-Npay 비상장,4,에스아이플렉스,기준가 (거래 많은 순),27000,원,주간비상장(뉴스레터),https://maily.so/privatemarkets/posts/32z8dlkprn4,2026-07-24,언론 보도 인용
-Npay 비상장,5,무신사,기준가 (거래 많은 순),23000,원,주간비상장(뉴스레터),https://maily.so/privatemarkets/posts/32z8dlkprn4,2026-07-24,언론 보도 인용
+Npay 비상장,1,두나무,거래 많은 순 (종목 구분),일반 종목,,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
+Npay 비상장,2,무신사,거래 많은 순 (종목 구분),일반 종목,,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
+Npay 비상장,3,비나우,거래 많은 순 (종목 구분),전문종목 (전문투자자만),,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
+Npay 비상장,4,빗썸,거래 많은 순 (종목 구분),일반 종목,,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
+Npay 비상장,5,아이월드제약,거래 많은 순 (종목 구분),일반 종목,,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
+Npay 비상장,6,컬리,거래 많은 순 (종목 구분),일반 종목,,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
+Npay 비상장,7,씨제이올리브영,거래 많은 순 (종목 구분),전문종목 (전문투자자만),,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
+Npay 비상장,8,지아이티,거래 많은 순 (종목 구분),전문종목 (전문투자자만),,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
+Npay 비상장,9,비바리퍼블리카,거래 많은 순 (종목 구분),전문종목 (전문투자자만),,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
+Npay 비상장,10,한국신용데이터,거래 많은 순 (종목 구분),전문종목 (전문투자자만),,Npay 비상장 (거래 많은 순),https://ustock.naver.com,2026-12-08,직접 확인
 K-OTC,1,아리바이오,거래대금 (12/08 하루),8.42,억원,K-OTC 공식 사이트 (메인 거래대금 상위),https://www.k-otc.or.kr,2026-12-08,직접 확인
 K-OTC,2,티맥스소프트,거래대금 (12/08 하루),2.77,억원,K-OTC 공식 사이트 (메인 거래대금 상위),https://www.k-otc.or.kr,2026-12-08,직접 확인
 K-OTC,3,삼성메디슨,거래대금 (12/08 하루),0.89,억원,K-OTC 공식 사이트 (메인 거래대금 상위),https://www.k-otc.or.kr,2026-12-08,직접 확인
