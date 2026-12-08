@@ -315,12 +315,6 @@ def _read_csv(name: str, mtime: int) -> pd.DataFrame:
     return pd.read_csv(DATA_DIR / name)
 
 
-# 페이지 맨 아래에 작게 보여줄 참고 사이트
-REFERENCE_SITES = [
-    {"name": "THE VC", "url": "https://thevc.kr"},
-]
-
-
 # 화면에 보여줄 데이터 출처 구분 (자동 vs 수동) — 교수님 조언 반영
 DATA_SOURCES = [
     {"데이터": "기업 공시·기업개황 (공시 브리핑, AI 브리핑)", "방식": "🟢 자동", "출처": "DART OpenAPI → 🔵 DB(한국 수집기 적재) → 🟡 저장 데이터", "갱신": "조회할 때마다 · 수집기 1시간마다"},
@@ -397,11 +391,9 @@ def render_faq(item: dict, expanded: bool = False):
 
 
 def show_disclaimer():
-    """페이지 맨 아래 면책 문구와 참고 사이트"""
+    """페이지 맨 아래 면책 문구"""
     st.divider()
     st.caption("⚠️ " + DISCLAIMER)
-    links = " · ".join(f"[{s['name']} ↗]({s['url']})" for s in REFERENCE_SITES)
-    st.caption(f"참고 사이트: {links}")
 
 
 def coming_soon(title: str, icon: str, items: list[str]):
