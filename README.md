@@ -60,6 +60,7 @@
 - **데이터 순서**: 🟢 DART 실시간 → 🔵 DB 수집 데이터(수집 시각 표시) → 🟡 저장 데이터(기준 시각 표시)
 - **보안**: 앱은 읽기 전용 공개용 키만 사용(RLS), 적재용 비밀 키는 수집기 PC에만 보관. 설계도: [`tools/supabase_schema.sql`](tools/supabase_schema.sql)
 - **실행**: 수집기 PC에서 `run_collector.bat` 더블클릭 (DART 1분 100회 제한을 지키려고 요청마다 0.8초 쉼)
+- **자동 시작**: `autostart_on.bat`를 한 번 더블클릭하면 Windows에 로그인할 때마다 수집기가 1분 뒤 자동으로 켜짐 (끄기: `autostart_off.bat`)
 
 ## DART 공시 브리핑 동작 방식
 ```
