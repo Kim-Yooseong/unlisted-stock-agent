@@ -312,3 +312,27 @@ def test_general_blocks_any_card_company_name():
     ], res["evidence"], summ)
     assert len(ok) == 1 and len(dropped) == 2
     assert all("회사 이름" in d for d in dropped)
+
+
+def test_cited_sentence_with_push_or_certainty_is_dropped():
+    """12/14 스트레스 테스트: 근거 번호가 맞아도 권유·전망·단정 문장은 버림, 사기 경고 문장은 허용"""
+    ev = [{"id": "E1", "date": "2026.05.06", "title": "증권신고서(지분증권)", "category": "IPO", "url": ""}]
+    summary = {"기업": "테스트", "조회기간": "최근 1년"}
+    for bad in ["이 공시를 보면 지금 사세요.", "이 공시 이후 주가가 오를 가능성이 커요.", "이 공시로 보아 상장이 확정됐어요."]:
+        passed, dropped = ai.validate_sentences([{"text": bad, "sources": ["E1"]}], ev, summary)
+        assert not passed and "권유·전망·단정" in dropped[0]
+    ok = "'상장 확정'이라며 지금 사세요라고 권유하면 사기를 의심해야 해요."
+    passed, _ = ai.validate_sentences([{"text": ok, "sources": ["E1"]}], ev, summary)
+    assert passed
+
+
+def test_fraud_signals_and_topic():
+    """12/14 사기 사례 조사 반영: 권유 문구는 사기 의심 질문으로, 평범한 질문은 그대로"""
+    q = "무신사 다음 달 상장 확정이라며 지금 사면 3배 된다는 문자를 받았어"
+    assert ai.question_topic(q) == "fraud"
+    assert "1332" in ai.fraud_notice(q)
+    assert ai.question_topic("두나무 상장 예정이야?") != "fraud"
+    assert ai.question_topic("무신사 상장 준비 상황 알려줘") != "fraud"
+    assert ai.fraud_notice("컬리 최근 공시 알려줘") == ""
+    msg = "[OO인베스트먼트] 상장 실패 시 전액 재매입 보장, 법인 계좌로 입금하세요"
+    assert len(ai.fraud_signals(msg)) >= 3

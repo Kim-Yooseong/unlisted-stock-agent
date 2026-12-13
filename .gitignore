@@ -5,3 +5,5 @@ __pycache__/
 setup_log.txt
 collector_log.txt
 collector_error.txt
+eval_log.txt
+data/eval/eval_results_dry.json

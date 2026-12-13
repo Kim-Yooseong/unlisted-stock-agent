@@ -157,6 +157,19 @@ def build_checklist(stock: dict | None, briefing: dict, period: str, fins: list[
         add("주주 변동", INFO, f"주요 주주 지분 변동 공시가 {len(holder)}건 있어요. 누가 사고팔았는지 확인해 보세요.",
             f"DART 공시: {_latest(holder)}", holder[0].get("url", ""))
 
+    # 5-2) 공모 서류 (금감원: 50인 이상에게 새로 파는 권유는 증권신고서·소액공모공시서류가 있어야 함)
+    #      12/14 비상장 사기 사례 조사 반영 — 사기 업체는 이 서류 없이 '상장 임박'을 내세워 팜
+    every = [d for g in groups.values() for d in g]
+    offer = [d for d in every if any(w in d.get("report_nm", "") for w in ("증권신고서", "소액공모", "투자설명서"))]
+    if offer:
+        offer.sort(key=lambda d: d.get("rcept_dt", ""), reverse=True)
+        add("공모 서류", INFO, f"DART에 공모 서류가 있어요. 공모 조건(가격·일정)은 이 서류에서만 확인하세요.",
+            f"DART 공시: {_latest(offer)}", offer[0].get("url", ""))
+    else:
+        add("공모 서류", INFO, f"{period} 동안 DART에 증권신고서·소액공모 서류가 없어요. 누군가 이 회사 주식을 "
+            "여러 사람에게 '새로 판다'며 권유한다면 위법한 권유를 의심하세요 (장외 플랫폼에서 기존 주주끼리 사고파는 거래와는 달라요).",
+            "금융감독원: 50인 이상에게 권유하면서 증권신고서가 없으면 위법 권유 의심")
+
     # 6) 상장 후 매물 부담 (예비심사 이후 단계면)
     step, _ = ipo_stage(stock, groups)
     if step >= 2:

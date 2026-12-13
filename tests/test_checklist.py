@@ -61,3 +61,15 @@ def test_mixed_platform_terms_is_ok():
     assert t["장외 구매"] == "ok"
     stock["플랫폼비고"] = "Npay·서울거래 모두 전문종목(전문투자자만 거래)"
     assert _topics(checklist.build_checklist(stock, _briefing([]), "최근 1년"))["장외 구매"] == "warn"
+
+
+def test_offering_paper_item():
+    """공모 서류(증권신고서) 항목: 없으면 위법 권유 의심 안내, 있으면 서류 안내"""
+    import checklist
+    none = {"groups": {"정기·감사 보고": [{"report_nm": "감사보고서", "date": "2026.03.01", "rcept_dt": "20260301", "url": ""}]}}
+    items = checklist.build_checklist(None, none, "최근 1년")
+    item = next(i for i in items if i["topic"] == "공모 서류")
+    assert "위법" in item["text"]
+    has = {"groups": {"IPO·상장": [{"report_nm": "증권신고서(지분증권)", "date": "2026.05.06", "rcept_dt": "20260506", "url": "u"}]}}
+    item = next(i for i in checklist.build_checklist(None, has, "최근 1년") if i["topic"] == "공모 서류")
+    assert "공모 서류가 있어요" in item["text"]

@@ -92,10 +92,10 @@ def run_pipeline(question: str) -> dict:
     # ③④⑤ 문장 구성·검증·대체 — 종목 카드 기업이면 최근 이슈·거래 플랫폼·가이드도 근거로 넘김
     stock, guide_items = stock_context(corp["corp_code"], corp["corp_name"])
     topic = ai.question_topic(question)
-    if topic == "buy":
-        # 구매 방법 질문: 플랫폼 차이(G7)와 사기 주의(R1) 가이드를 근거로 추가
+    if topic in ("buy", "fraud"):
+        # 구매 방법·사기 의심 질문: 플랫폼 차이(G7)와 사기 주의(R1) 가이드를 근거로 추가
         have = {f["id"] for f in guide_items}
-        guide_items = guide_items + [f for f in load_faq() if f["id"] in ("G7", "R1") and f["id"] not in have]
+        guide_items = guide_items + [f for f in load_faq() if f["id"] in (("R1", "R6", "R7") if topic == "fraud" else ("G7", "R1")) and f["id"] not in have]
     fins, _ = fetch_financials(DART_KEY, corp["corp_code"])
     result = ai.answer(question, company, disclosures, intent, GEMINI_KEY, MODELS, stock=stock, faqs=guide_items,
                        fins=fins)

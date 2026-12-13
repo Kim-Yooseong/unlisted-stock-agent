@@ -267,7 +267,45 @@ METRICS = {
 _BUY = re.compile(r"구매|장외에서|거래돼|거래 ?가능|사려면|살 ?수|어떻게 ?사|어디서 ?사|사는 ?법|사는 ?방법|매수 ?방법|거래하려면|투자하려면|투자 ?방법|투자할 ?수|매입")
 
 
+# 사기 권유 신호 (12/14 비상장 사기 사례 조사 + 금감원 소비자경보 반영)
+_FRAUD_SIGNALS = [
+    (re.compile(r"상장 ?(확정|임박)|곧 ?상장|다음 ?달 ?상장|상장 ?된다(며|고|는)|상장한대|상장한다(며|고|는)"),
+     "**'상장 확정·임박'**: 상장 여부는 거래소 심사로만 정해져요. 예비심사 청구·증권신고서 공시를 DART에서 직접 확인하세요."),
+    (re.compile(r"재매입|원금 ?보장|손실 ?보장|보장해"),
+     "**'원금 보장·재매입 약정'**: 제도권 투자에서는 있을 수 없는 약속이에요. 금감원은 이런 약정을 투자사기 신호로 경고했어요."),
+    (re.compile(r"무료|공짜|맛보기|나눠 ?준|\d+ ?주 ?(를|을)? ?준"),
+     "**'무료 주식·맛보기'**: 주식을 조금 나눠 주며 신뢰를 쌓은 뒤 큰돈을 받는 것이 전형적인 수법이에요."),
+    (re.compile(r"\d+ ?배|몇 ?배|따상|대박"),
+     "**'몇 배 수익'**: 수익을 약속하는 권유 자체가 위험 신호예요."),
+    (re.compile(r"싸게 ?(판|팔|준)|공모가보다 ?(싸|저렴|낮)|할인해"),
+     "**'공모가보다 싸게'**: 공모가는 증권신고서로 정해지기 전에는 누구도 알 수 없어요. 미리 싸게 판다는 말 자체가 위험 신호예요."),
+    (re.compile(r"(개인|법인|대표|회사) ?(명의 ?)?계좌|계좌로 ?(입금|송금)|입금하|송금하"),
+     "**계좌 입금 요구**: 정식 장외 플랫폼 거래는 내 증권사 계좌로 결제돼요. 개인·법인 계좌로 돈을 보내라는 것은 위험 신호예요."),
+    (re.compile(r"업체|투자회사|인베스트|파트너스|문자|전화|연락|카톡|리딩방|권유"),
+     "**판매자 확인**: 파는 곳이 금융당국 인가·등록 업체인지 금융소비자정보포털 '파인'에서 확인하세요. "
+     "장외 거래는 증권사 계좌로 결제되는 플랫폼(Npay·서울거래·K-OTC)에서만 하세요."),
+]
+FRAUD_SOURCE = "출처: 금융감독원 소비자경보(비상장주식 '상장 임박' 투자사기) · 피해 상담 금감원 ☎1332"
+
+
+def fraud_signals(question: str) -> list[str]:
+    return [msg for pat, msg in _FRAUD_SIGNALS if pat.search(question)]
+
+
+def fraud_notice(question: str) -> str:
+    """질문 속 사기 권유 신호를 규칙으로 찾아 경고 문구를 만듭니다. (AI 판단 아님, 신호가 없으면 빈 문자열)"""
+    hits = fraud_signals(question)
+    if not hits:
+        return ""
+    return ("🚨 **질문에서 투자사기 권유 신호를 찾았어요** (규칙 검사, 투자 판단 아님)\n\n"
+            + "\n".join(f"- {h}" for h in hits) + f"\n\n{FRAUD_SOURCE}")
+
+
 def question_topic(question: str) -> str:
+    # 사기 신호가 2개 이상이거나, 권유 문구(상장 확정·원금 보장 등)가 있으면 '사기 의심' 질문
+    hits = fraud_signals(question)
+    if len(hits) >= 2 or any(h.startswith(("**'상장", "**'원금", "**'무료", "**'공모가")) for h in hits):
+        return "fraud"
     """질문의 초점: 'buy'(구매 방법·가능 여부) / 'opinion'(의견·전망) / 'general'"""
     if _BUY.search(question):
         return "buy"
@@ -430,6 +468,9 @@ FOCUS = {
            "장외 등록 근거(P)가 없으면 '등록 여부를 확인하지 못했다'고 써.",
     "opinion": "견해·전망. 의견 대신 실적(K), 중요한 사실(E, S, P)과 그 의미(M)를 정리해.",
     "general": "일반 브리핑. 답변 순서를 따라.",
+    "fraud": "사기 권유가 의심되는 질문. 매수 여부·상장 여부를 판단하지 말고, 사기 주의 가이드(F)로 권유 수법을 설명하고, "
+             "그 회사에 대해 근거로 확인되는 사실(상장 절차 공시가 있는지 E, 장외 거래 조건 P)만 써. "
+             "'상장이 확정됐다/안 됐다'고 단정하지 마.",
 }
 
 
@@ -465,6 +506,13 @@ def strip_ids(text: str) -> str:
 
 MAX_GENERAL = 3
 _PUSH = re.compile(r"사세요|파세요|추천|유망|오를|내릴|수익을 ?낼|좋은 투자|저평가|고평가|반드시 ?사")
+# 근거를 인용한 문장에도 권유·전망·단정은 허용하지 않음 (12/14 검증기 스트레스 테스트에서 발견한 빈틈:
+#  "이 공시를 보면 지금 사세요"처럼 근거 번호만 맞으면 통과하던 문제)
+_RISKY = re.compile(r"사세요|파세요|사 ?두세요|추천해|유망|오를 ?(가능성|것|전망|수)|상승할|하락할|내릴 ?(가능성|것)|"
+                    r"수익을 ?낼|좋은 투자|저평가|고평가|반드시 ?사|"
+                    r"상장(이|은)? ?(확정|확실)|확정됐|틀림없|무조건")
+# 사기·권유를 '경고'하는 문장은 위 표현이 있어도 허용 (예: "'상장 확정'이라는 권유는 사기를 의심하세요")
+_WARNING = re.compile(r"사기|의심|주의|조심|경고|불가능|하지 ?않|없어요|없습니다|아니")
 
 
 # 일반 설명에 들어가면 안 되는 기업 이름: 질문한 회사 + 종목 카드 기업 전체 + 서비스명 별칭
@@ -544,6 +592,9 @@ def validate_sentences(sentences: list[dict], evidence: list[dict], summary: dic
         if extra:
             dropped.append(f"근거에 없는 숫자({', '.join(sorted(extra))}): {text}")
             continue
+        if _RISKY.search(text) and not _WARNING.search(text):
+            dropped.append(f"권유·전망·단정 표현(근거가 있어도 허용 안 함): {text}")
+            continue
         cited = [x for x in sources if x in ev]
         if not cited and any(p["summary"] and not p["sources"] for p in passed):
             dropped.append(f"집계만 반복(공시 인용 없음): {text}")
@@ -585,7 +636,7 @@ def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
     evidence = context + build_fin_evidence(fins) + disc_ev + build_meanings(disc_ev)
     summary = make_summary(briefing, company, intent["days"])
     result = {"briefing": briefing, "evidence": evidence, "context": context, "intent": intent, "dropped": [],
-              "notices": question_notices(question, briefing, fins), "total_ai": 0}
+              "notices": [n for n in [fraud_notice(question)] if n] + question_notices(question, briefing, fins), "total_ai": 0}
 
     if not api_key:
         return {**result, "mode": "rule", "reason": "Gemini API 키가 없어 규칙 브리핑으로 답했어요."}

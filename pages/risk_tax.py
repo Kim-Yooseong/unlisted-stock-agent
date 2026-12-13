@@ -5,6 +5,7 @@
 """
 import streamlit as st
 
+import ai
 import tax
 from utils import load_faq, render_faq, show_disclaimer
 
@@ -14,7 +15,45 @@ st.caption("비상장주식은 정보가 적고 거래가 어려워서 상장주
 faqs = [f for f in load_faq() if f["페이지"] == "risk"]
 focus = st.session_state.pop("guide_focus", None)
 
-tab_risk, tab_calc, tab_tax = st.tabs(["⚠️ 위험 요소", "🧮 세금 계산기 (참고용)", "📋 세금 Q&A"])
+tab_check, tab_risk, tab_calc, tab_tax = st.tabs(["🚨 권유 자가진단", "⚠️ 위험 요소", "🧮 세금 계산기 (참고용)", "📋 세금 Q&A"])
+
+# 12/14 비상장 사기 사례 조사 + 금감원 소비자경보 반영: 권유를 받았을 때 스스로 확인하는 도구 (규칙, AI 판단 아님)
+SELF_CHECK = [
+    "'곧 상장한다', '상장 확정·임박'이라고 했다",
+    "원금 보장이나 '상장 실패 시 재매입'을 약속했다 (약정서 포함)",
+    "주식을 무료로 주거나, 첫 거래에서 수익을 맛보게 해 줬다",
+    "'공모가보다 싸게', '몇 배 수익'을 말했다",
+    "판매자를 금융소비자정보포털 '파인'에서 찾을 수 없거나, 증권사 계좌가 아닌 개인·법인 계좌로 입금하라고 했다",
+]
+
+with tab_check:
+    st.markdown("비상장주식을 사라는 **문자·전화·리딩방 권유**를 받았다면 아래를 확인해 보세요. "
+                "금융감독원이 경고한 투자사기 수법과 얼마나 겹치는지 보여 줘요.")
+    hits = sum(st.checkbox(text, key=f"sc_{i}") for i, text in enumerate(SELF_CHECK))
+    if hits >= 2:
+        st.error(f"🚨 금감원이 경고한 전형적인 투자사기 수법과 **{hits}가지**가 겹쳐요. 돈을 보내기 전에 멈추고 "
+                 "금감원 ☎1332에 상담하세요.")
+    elif hits == 1:
+        st.warning("⚠️ 사기 신호가 1가지 있어요. 아래 세 가지를 꼭 확인하세요.")
+    else:
+        st.info("체크한 신호가 없어요. 그래도 아래 세 가지는 확인하세요.")
+    st.markdown("- 판매 업체가 **금융당국 인가·등록** 업체인가요? (금융소비자정보포털 '파인')\n"
+                "- 그 회사가 **DART에 증권신고서**를 냈나요? (🔎 공시 브리핑 → 투자 전 체크리스트 '공모 서류')\n"
+                "- 거래가 **내 증권사 계좌로 결제되는 플랫폼**(Npay 비상장·서울거래 비상장·K-OTC)에서 이뤄지나요?")
+
+    st.divider()
+    st.markdown("**받은 문자나 메시지를 붙여 넣어 보세요** — 규칙으로 사기 권유 신호를 찾아요. (AI 판단 아님, 내용은 저장하지 않아요)")
+    msg = st.text_area("권유 메시지", placeholder="예: [OO인베스트먼트] 다음 달 상장 확정 종목, 지금 사면 3배! 상장 실패 시 전액 재매입 보장",
+                       label_visibility="collapsed")
+    if msg.strip():
+        notice = ai.fraud_notice(msg)
+        if notice:
+            st.error(notice)
+        else:
+            st.success("규칙에서 찾은 사기 신호는 없어요. 그래도 위의 세 가지는 꼭 확인하세요.")
+    st.caption("출처: 금융감독원 소비자경보(비상장주식 '상장 임박' 투자사기, 2025-15호·2026-1호), 금감원 비상장주식 투자 유의 당부. "
+               "자가진단은 투자 판단이 아니라 알려진 사기 수법과 비교하는 도구예요.")
+    st.page_link("pages/dart_briefing.py", label="🔎 권유받은 기업, DART에서 확인하기 →")
 
 with tab_risk:
     for item in [f for f in faqs if f["주제"] != "세금"]:
