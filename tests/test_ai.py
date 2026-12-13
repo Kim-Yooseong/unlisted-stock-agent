@@ -336,3 +336,10 @@ def test_fraud_signals_and_topic():
     assert ai.fraud_notice("컬리 최근 공시 알려줘") == ""
     msg = "[OO인베스트먼트] 상장 실패 시 전액 재매입 보장, 법인 계좌로 입금하세요"
     assert len(ai.fraud_signals(msg)) >= 3
+
+
+def test_fraud_notice_no_false_alarm_on_plain_questions():
+    """12/14 자가 점검: '문자'·'전화'·'업체' 한 단어만 있는 평범한 질문에는 사기 경고를 띄우지 않음"""
+    for q in ["무신사 문자 알림 받으려면?", "증권사 전화 상담으로 살 수 있어?", "Npay 업체 수수료는?"]:
+        assert ai.fraud_notice(q) == ""
+    assert ai.fraud_notice("[OO인베스트먼트] 법인 계좌로 입금하세요", strict=False)  # 붙여 넣은 권유 문자는 경고

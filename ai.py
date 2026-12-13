@@ -292,12 +292,16 @@ def fraud_signals(question: str) -> list[str]:
     return [msg for pat, msg in _FRAUD_SIGNALS if pat.search(question)]
 
 
-def fraud_notice(question: str) -> str:
-    """질문 속 사기 권유 신호를 규칙으로 찾아 경고 문구를 만듭니다. (AI 판단 아님, 신호가 없으면 빈 문자열)"""
+def fraud_notice(question: str, strict: bool = True) -> str:
+    """
+    질문 속 사기 권유 신호를 규칙으로 찾아 경고 문구를 만듭니다. (AI 판단 아님, 신호가 없으면 빈 문자열)
+    strict=True(질문): '사기 의심' 질문일 때만 경고 — "무신사 문자 알림 받으려면?"처럼 '문자'·'업체' 한 단어만 있는 평범한 질문은 제외
+    strict=False(받은 권유 메시지를 붙여 넣은 경우): 신호가 하나라도 있으면 경고
+    """
     hits = fraud_signals(question)
-    if not hits:
+    if not hits or (strict and question_topic(question) != "fraud"):
         return ""
-    return ("🚨 **질문에서 투자사기 권유 신호를 찾았어요** (규칙 검사, 투자 판단 아님)\n\n"
+    return ("🚨 **투자사기 권유에 자주 쓰이는 표현을 찾았어요** (규칙 검사, 투자 판단 아님)\n\n"
             + "\n".join(f"- {h}" for h in hits) + f"\n\n{FRAUD_SOURCE}")
 
 

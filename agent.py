@@ -194,7 +194,7 @@ class AgentRun:
 
     def t_check_fraud_signals(self, text: str) -> dict:
         hits = ai.fraud_signals(text)
-        notice = ai.fraud_notice(text)
+        notice = ai.fraud_notice(text, strict=False)
         if notice and notice not in self.notices:
             self.notices.append(notice)
         if not hits:
@@ -252,7 +252,7 @@ def run(question: str, toolbox: Toolbox, api_key: str, models=None, step_fn=None
     """
     step = step_fn or (lambda contents, tools=True: gemini_step(contents, api_key, models, tools))
     st = AgentRun(toolbox)
-    if ai.fraud_signals(question):            # 질문 자체의 사기 신호는 항상 규칙으로 먼저 경고
+    if ai.fraud_notice(question):             # 사기 의심 질문이면 규칙 경고를 먼저
         st.notices.append(ai.fraud_notice(question))
     contents = [{"role": "user", "parts": [{"text": question}]}]
     t0 = time.time()

@@ -46,7 +46,7 @@ with tab_check:
     msg = st.text_area("권유 메시지", placeholder="예: [OO인베스트먼트] 다음 달 상장 확정 종목, 지금 사면 3배! 상장 실패 시 전액 재매입 보장",
                        label_visibility="collapsed")
     if msg.strip():
-        notice = ai.fraud_notice(msg)
+        notice = ai.fraud_notice(msg, strict=False)
         if notice:
             st.error(notice)
         else:
