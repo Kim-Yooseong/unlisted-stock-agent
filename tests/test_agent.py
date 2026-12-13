@@ -76,3 +76,14 @@ def test_agent_tool_bad_args_does_not_crash():
                      answer([{"text": "자료가 부족해요.", "sources": ["GENERAL"]}]))
     res = agent.run("토스 실적?", toolbox(), "key", step_fn=steps)
     assert res["trace"][0]["result"].startswith("도구 인자") and "없는 도구" in res["trace"][1]["result"]
+
+
+def test_companies_shows_only_researched_ones():
+    """검색 결과에 비슷한 이름이 여러 개 나와도, 실제로 자료를 조회한 회사만 표시"""
+    tb = toolbox()
+    tb.search = lambda n: [{"corp_code": "00000002", "corp_name": "테스트두나무"},
+                           {"corp_code": "00000009", "corp_name": "호두나무"}]
+    steps = scripted(call("search_company", name="두나무"), call("get_platform_info", corp_code="00000002"),
+                     answer([{"text": "테스트두나무는 Npay에서 일반 종목이에요.", "sources": ["P1"]}]))
+    res = agent.run("두나무 살 수 있어?", tb, "key", step_fn=steps)
+    assert res["companies"] == ["테스트두나무"]

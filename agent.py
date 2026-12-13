@@ -96,7 +96,9 @@ class AgentRun:
         self.evidence: list[dict] = []
         self.count: dict[str, int] = {}
         self.trace: list[dict] = []
-        self.names: dict[str, str] = {}       # corp_code → 회사 이름
+        self.names: dict[str, str] = {}       # corp_code → 회사 이름 (검색 결과 포함)
+        self.used: dict[str, str] = {}        # 실제로 자료를 조회한 회사 (화면 표시·검증용)
+        self.searches = 0
         self.notices: list[str] = []
         self.seen_faq: set[str] = set()
 
@@ -114,7 +116,9 @@ class AgentRun:
         return out
 
     def _name(self, code: str) -> str:
-        return self.names.get(code) or (self.tb.company(code) or {}).get("corp_name", code)
+        name = self.names.get(code) or (self.tb.company(code) or {}).get("corp_name", code)
+        self.used[code] = name
+        return name
 
     # ---- 도구 실행 ----
     def call(self, name: str, args: dict) -> dict:
@@ -144,7 +148,7 @@ class AgentRun:
         if not company:
             return {"error": "기업개황을 찾지 못했어요."}
         name = company.get("corp_name", corp_code)
-        self.names[corp_code] = name
+        self.names[corp_code] = self.used[corp_code] = name
         stock, _ = self.tb.stock(corp_code, name)
         ctx = [c for c in ai.build_context(company, stock, []) if c["id"][0] in "CS"]
         return {"evidence": self._add(ctx, name)}
@@ -157,6 +161,7 @@ class AgentRun:
         cats = [c for c in (categories or []) if c in ai.CATEGORY_NAMES]
         ev = ai.build_evidence(briefing, cats)[:10]
         name = company.get("corp_name", "")
+        self.used[corp_code] = name
         out = self._add(ev, name) + self._add(ai.build_meanings(ev), name)
         return {"evidence": out, "total": briefing["total"], "counts": briefing["counts"],
                 "summary": f"{name} 최근 {days}일 공시 {briefing['total']}건 중 {len(ev)}건"}
@@ -265,9 +270,10 @@ def run(question: str, toolbox: Toolbox, api_key: str, models=None, step_fn=None
             for c in calls:
                 if len(st.trace) >= MAX_TOOL_CALLS:
                     out = {"error": "도구 호출 상한에 도달했어요. 지금까지 자료로 답하세요."}
-                elif c["name"] == "search_company" and len(st.names) >= MAX_COMPANIES:
+                elif c["name"] == "search_company" and st.searches >= MAX_COMPANIES:
                     out = {"error": f"한 번에 {MAX_COMPANIES}개 기업까지만 조사해요."}
                 else:
+                    st.searches += c["name"] == "search_company"
                     out = st.call(c["name"], c.get("args") or {})
                 parts.append({"functionResponse": {"name": c["name"], "response": {"result": out}}})
             contents.append({"role": "user", "parts": parts})
@@ -283,12 +289,12 @@ def run(question: str, toolbox: Toolbox, api_key: str, models=None, step_fn=None
             sentences = ai.parse_json(_text(step(contents, tools=False))).get("sentences", [])
     except (ai.AIError, ValueError, KeyError, TypeError) as e:
         return {"mode": "fail", "reason": str(e) or "에이전트 응답을 해석하지 못했어요.", "trace": st.trace,
-                "evidence": st.evidence, "notices": st.notices, "companies": list(st.names.values())}
+                "evidence": st.evidence, "notices": st.notices, "companies": list(st.used.values())}
 
-    summary = {"기업": ", ".join(st.names.values()), "조회기간": "최근 1년"}
+    summary = {"기업": ", ".join(st.used.values()), "조회기간": "최근 1년"}
     passed, dropped = ai.validate_sentences(sentences, st.evidence, summary)
     result = {"trace": st.trace, "evidence": st.evidence, "notices": st.notices, "dropped": dropped,
-              "companies": list(st.names.values()), "total_ai": len(sentences), "seconds": round(time.time() - t0, 1)}
+              "companies": list(st.used.values()), "total_ai": len(sentences), "seconds": round(time.time() - t0, 1)}
     if not passed or (st.evidence and not any(p["sources"] for p in passed)):
         return {**result, "mode": "fail", "reason": "에이전트 답변이 근거 검증을 통과하지 못했어요."}
     return {**result, "mode": "agent", "sentences": passed, "reason": ""}
