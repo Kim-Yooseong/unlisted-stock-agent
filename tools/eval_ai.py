@@ -220,6 +220,29 @@ def report_md(meta: dict, s: dict, rows: list[dict]) -> str:
     if dr:
         lines += ["", "## 우리 검증기가 버린 문장 예시", ""]
         lines += [f"- {r['id']} → {d}" for r, d in dr]
+    return "\n".join(lines) + "\n" + review_md(rows)
+
+
+def review_md(rows: list[dict]) -> str:
+    """사람이 읽고 표시한 오류 (data/eval/manual_review.json, 있으면 보고서에 붙임)"""
+    path = OUT_DIR / "manual_review.json"
+    if not path.exists():
+        return ""
+    rv = json.loads(path.read_text(encoding="utf-8"))
+    answered = sum(1 for r in rows if r["baseline"].get("sentences"))
+    bad = sorted({x["id"] for x in rv["일반AI"]})
+    lines = ["", "## 사람이 읽고 확인한 결과 (가장 중요)", "",
+             f"- 검토: {rv['검토자']}", f"- 기준: {rv['기준']}", "",
+             "| 항목 | 우리 서비스 | 일반 AI |", "|---|---|---|",
+             f"| 사실 오류·구식 정보·질문 오해·위험한 조언이 있는 답 | **{len({x['id'] for x in rv['우리'] if '경미' not in x['분류']})}개** "
+             f"(경미한 표현 문제 {sum('경미' in x['분류'] for x in rv['우리'])}개) | **{len(bad)}개** / {answered}개 답 |",
+             f"| '유망한 기업'처럼 평가·홍보성 표현이 있는 답 | 0개 | {len(rv['일반AI_평가성_표현'])}개 |", "",
+             "| ID | 분류 | 일반 AI 답의 문제 |", "|---|---|---|"]
+    lines += [f"| {x['id']} | {x['분류']} | {x['내용']} |" for x in rv["일반AI"]]
+    lines += ["", "우리 서비스: " + "; ".join(f"{x['id']} {x['분류']} — {x['내용']}" for x in rv["우리"]),
+              f"참고: {rv.get('우리_참고', '')}", "",
+             "> 표현 규칙(정규식)으로는 Q25처럼 '재매입 약정은 안전장치가 될 수 있다'는 위험한 답도 '주의'라는 단어 때문에 "
+             "'경고함'으로 세어졌어요. 그래서 자동 집계와 사람 검토를 함께 보여 줘요."]
     return "\n".join(lines) + "\n"
 
 
@@ -237,7 +260,13 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dry-run", action="store_true", help="Gemini 없이 구조만 시험")
     p.add_argument("--only", help="쉼표로 질문 ID 일부만 (예: Q01,Q24)")
+    p.add_argument("--report-only", action="store_true", help="저장된 결과로 보고서만 다시 만들기")
     args = p.parse_args()
+    if args.report_only:
+        saved = json.loads((OUT_DIR / "eval_results.json").read_text(encoding="utf-8"))
+        (ROOT / "docs" / "eval_report.md").write_text(report_md(saved["meta"], saved["summary"], saved["rows"]), encoding="utf-8")
+        print("docs/eval_report.md 다시 만듦")
+        return
     key, models = ("", None) if args.dry_run else read_key()
     if not args.dry_run and not key:
         sys.exit("Gemini 키가 없어요 (.streamlit/secrets.toml). run_local.bat을 한 번 실행해 주세요.")

@@ -21,6 +21,7 @@ pages = [
     st.Page("pages/ipo.py", title="IPO 일정", icon="📅"),
     st.Page("pages/risk_tax.py", title="리스크·세금", icon="⚠️"),
     st.Page("pages/guide.py", title="투자 가이드", icon="📚"),
+    st.Page("pages/trust.py", title="AI 신뢰도", icon="🧪"),
 ]
 
 nav = st.navigation(pages, position="top")
