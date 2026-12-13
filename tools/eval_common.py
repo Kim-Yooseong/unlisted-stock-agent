@@ -58,3 +58,27 @@ def load_case(question: str):
         have = {g["id"] for g in guides}
         guides = guides + [f for f in FAQS if f["id"] in (("R1", "R6", "R7") if topic == "fraud" else ("G7", "R1")) and f["id"] not in have]
     return code, intent, company, disclosures, fins, stock, guides
+
+
+def snapshot_toolbox():
+    """에이전트용 도구 상자 (저장 데이터로 고정, 평가·시험용)"""
+    import agent
+    import dart as _dart
+
+    def search(name: str):
+        n = _dart._normalize(name)
+        hits = []
+        for key, code in KNOWN.items():
+            if key and (_dart._normalize(key) in n or n in _dart._normalize(key)) and code not in [h["corp_code"] for h in hits]:
+                comp = _dart.snapshot_company(code) or {}
+                hits.append({"corp_code": code, "corp_name": comp.get("corp_name", key)})
+        return hits
+
+    return agent.Toolbox(
+        search=search,
+        company=lambda c: _dart.snapshot_company(c),
+        disclosures=lambda c, d: _dart.snapshot_disclosures(c, d) or [],
+        financials=lambda c: _dart.snapshot_financials(c) or [],
+        stock=lambda c, n: stock_context(c),
+        faqs=lambda: FAQS,
+        sources=[{"type": "snapshot"}])

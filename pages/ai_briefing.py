@@ -5,6 +5,7 @@ AI 브리핑 (Gemini + DART)
 """
 import streamlit as st
 
+import agent
 import ai
 import dart
 import faq
@@ -118,6 +119,54 @@ GENERAL_RULES = (
     "- 화면에 '출처 없는 AI 일반 설명이에요. 제도는 바뀔 수 있으니 플랫폼에서 확인하세요'라고 따로 표시해요")
 
 
+ALIAS_TO_NAME = {"토스": "비바리퍼블리카", "업비트": "두나무", "조선미녀": "구다이글로벌", "티르티르": "구다이글로벌",
+                 "와우패스": "오렌지스퀘어", "마켓컬리": "컬리", "솔라": "업스테이지"}
+
+
+def companies_in(question: str) -> set[str]:
+    """질문에 나온 기업(종목 카드 + 별칭 + 컬리) 이름 집합 — 자동 모드에서 에이전트를 쓸지 정할 때 사용"""
+    q = question.replace(" ", "")
+    found = {n for n in set(KNOWN_NAMES) | {"컬리"} if n and n.replace(" ", "") in q}
+    found |= {ALIAS_TO_NAME[a] for a in ALIAS_TO_NAME if a in q}
+    # '퓨리오사'와 '퓨리오사AI'처럼 한 회사의 두 표기는 하나로
+    return {n for n in found if not any(n != m and n in m for m in found)}
+
+
+def live_toolbox() -> agent.Toolbox:
+    """에이전트 도구가 화면에서 쓰는 데이터 (실시간 DART → DB → 저장 데이터, 공시 브리핑과 같은 순서)"""
+    sources = []
+
+    def search(name: str):
+        df = cached_corp_codes(DART_KEY)
+        m = dart.search_companies(df, ALIAS_TO_NAME.get(name.strip(), name), preferred=known_corp_codes())
+        return [{"corp_code": r["corp_code"], "corp_name": r["corp_name"]} for _, r in m.head(3).iterrows()]
+
+    def company(code):
+        data, src = fetch_company(DART_KEY, code)
+        sources.append(src)
+        return data
+
+    def disclosures(code, days):
+        data, src = fetch_disclosures(DART_KEY, code, days)
+        sources.append(src)
+        return data
+
+    def financials(code):
+        return fetch_financials(DART_KEY, code)[0]
+
+    return agent.Toolbox(search=search, company=company, disclosures=disclosures, financials=financials,
+                         stock=lambda code, name: stock_context(code, name), faqs=load_faq, sources=sources)
+
+
+def run_agent(question: str) -> dict | None:
+    """에이전트 모드. 실패하면 None 대신 실패 정보(작업 기록 포함)를 돌려주고, 화면은 기본 방식으로 대체"""
+    tb = live_toolbox()
+    res = agent.run(question, tb, GEMINI_KEY, MODELS)
+    res["source"] = dart.pick_source(*tb.sources) if tb.sources else {"type": "live"}
+    res["corp_name"] = (res.get("companies") or [""])[0]
+    return res
+
+
 def ask_again(q: str):
     """추천 질문 버튼: 이어서 질문으로 보냄"""
     st.session_state["queued_question"] = q
@@ -155,9 +204,50 @@ def explain_and_suggest(res: dict, key: str):
             col.button(q, key=f"sug_{key}_{i}", on_click=ask_again, args=(q,), use_container_width=True)
 
 
+def render_trace(res: dict, expanded: bool = False):
+    trace = res.get("trace") or []
+    if trace:
+        with st.expander(f"🤖 에이전트 작업 기록 · AI가 고른 도구 {len(trace)}번", expanded=expanded):
+            for line in agent.trace_lines(trace):
+                st.markdown(line)
+            st.caption("도구는 모두 규칙 코드예요. AI는 어떤 도구를 부를지만 정하고, 사실은 도구가 DART·종목 카드·가이드에서 가져와요.")
+
+
+def render_agent(res: dict, key: str):
+    st.caption(f"🤖 **에이전트 모드** · AI가 질문에 필요한 자료를 스스로 골라 조회했어요 "
+               f"(도구 {len(res['trace'])}번 · 기업: {', '.join(res.get('companies', [])) or '없음'})")
+    show_source(res.get("source", {"type": "live"}))
+    for n in res.get("notices", []):
+        st.info(n)
+    ev = {e["id"]: e for e in res["evidence"]}
+    num = {e["id"]: i for i, e in enumerate(res["evidence"], start=1)}
+    total, kept = res.get("total_ai", 0), len(res["sentences"])
+    st.caption(f"🛡️ 근거 검증: AI가 쓴 문장 {total}개 중 **{kept}개 통과**"
+               + (f", {total - kept}개는 삭제" if total > kept else " (모두 근거 있음)"))
+    for s in res["sentences"]:
+        refs = " ".join((f"[[{num[x]}]]({ev[x]['url']})" if ev[x].get("url") else f"[{num[x]}]") for x in s["sources"] if x in ev)
+        tag = " `🧠 AI 일반 설명`" if s.get("general") else ""
+        st.markdown(f"- {s['text']} {refs}{tag}")
+    render_trace(res, expanded=True)
+    if res["evidence"]:
+        icon = {"C": "🏢", "S": "📰", "E": "📑", "P": "🏦", "F": "📚", "M": "💡", "K": "📊"}
+        with st.expander(f"📎 근거 {len(res['evidence'])}건"):
+            for e in res["evidence"]:
+                title = f"[{e['title']}]({e['url']})" if e.get("url") else e["title"]
+                date = f"{e['date']} · " if e.get("date") else ""
+                st.markdown(f"**[{num[e['id']]}]** {icon.get(e['id'][0], '')} {date}{title} · {e['category']}")
+    explain_and_suggest({**res, "mode": "ai"}, key)
+
+
 def render(res: dict, key: str = "new"):
     """결과 하나를 화면에 그립니다."""
     kind = res.get("kind")
+    if kind == "agent":
+        render_agent(res, key)
+        return
+    if res.get("agent_fail"):
+        st.caption(f"🤖 에이전트 모드가 답을 완성하지 못해 기본 방식으로 답했어요 ({res['agent_fail']['reason']})")
+        render_trace(res["agent_fail"])
     if kind in ("ask", "error"):
         st.markdown(res["text"])
         return
@@ -247,7 +337,7 @@ with st.container(border=True):
         st.session_state["queued_question"] = typed.strip()
     st.markdown("**💡 예시 질문** · 누르면 새 대화로 바로 시작해요")
     examples = ["컬리에 대한 견해를 말해줘", "구다이글로벌 지금 살 수 있어?",
-                "컬리 PER 알려줘", "비통일 주권이면 왜 못 사?"]
+                "토스랑 두나무 중 일반인이 살 수 있는 곳은?", "비통일 주권이면 왜 못 사?"]
     cols = st.columns(len(examples))
     for col, ex in zip(cols, examples):
         if col.button(ex, use_container_width=True):
@@ -268,15 +358,30 @@ for idx, msg in enumerate(st.session_state["ai_messages"]):
         else:
             render(msg["result"], key=str(idx))
 
+MODE_HELP = ("자동: 질문에 기업이 2곳 이상이면 🤖 에이전트(AI가 필요한 자료를 스스로 골라 조회), 아니면 기본 방식 · "
+             "에이전트가 실패하면 기본 방식 → 규칙 브리핑으로 대체해요")
+mode = st.segmented_control("답변 방식", ["자동", "🤖 에이전트", "📋 기본"], default="자동", help=MODE_HELP) or "자동"
+st.caption("🤖 에이전트 예시: \"토스랑 두나무 중 일반 투자자가 살 수 있는 곳은?\" · \"무신사랑 컬리 작년 실적 비교해줘\"")
+
 question = st.chat_input("예: 구다이글로벌 상장 관련 공시 알려줘") or st.session_state.pop("queued_question", None)
 if question:
     st.session_state["ai_messages"].append({"role": "user", "text": question})
     with st.chat_message("user"):
         st.markdown(question)
     with st.chat_message("assistant"):
-        with st.spinner("질문을 이해하고 DART 공시를 확인하는 중이에요..."):
-            result = run_pipeline(question)
-            result["question"] = question
+        use_agent = GEMINI_KEY and (mode == "🤖 에이전트" or (mode == "자동" and len(companies_in(question)) >= 2))
+        result = None
+        if use_agent:
+            with st.spinner("🤖 에이전트가 필요한 자료를 골라 조회하는 중이에요... (30초~1분)"):
+                ares = run_agent(question)
+            if ares["mode"] == "agent":
+                result = {"kind": "agent", **ares}
+        if result is None:
+            with st.spinner("질문을 이해하고 DART 공시를 확인하는 중이에요..."):
+                result = run_pipeline(question)
+            if use_agent:
+                result["agent_fail"] = {"reason": ares.get("reason", ""), "trace": ares.get("trace", [])}
+        result["question"] = question
         render(result, key=str(len(st.session_state["ai_messages"])))
     st.session_state["ai_messages"].append({"role": "assistant", "result": result})
 
