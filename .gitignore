@@ -8,3 +8,5 @@ collector_error.txt
 eval_log.txt
 data/eval/eval_results_dry.json
 agent_log.txt
+snapshot_log.txt
+data/dart_snapshot_prev.json.gz
