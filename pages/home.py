@@ -16,6 +16,18 @@ DART_KEY = get_secret("DART_API_KEY")
 st.title("📈 비상장 주식투자 도움 에이전트")
 st.caption("출처가 확실한 자료로 비상장 기업 정보를 브리핑해 드립니다.")
 
+# 핵심 기능 바로가기 (12/16: 첫 화면에서 새 기능이 보이지 않던 점 보완)
+q1, q2, q3 = st.columns(3)
+with q1.container(border=True):
+    st.page_link("pages/ai_briefing.py", label="🤖 AI에게 묻기", help="여러 기업 비교도 OK · 문장마다 근거 번호")
+    st.caption("예: 토스랑 두나무 중 일반인이 살 수 있는 곳은?")
+with q2.container(border=True):
+    st.page_link("pages/risk_tax.py", label="🚨 권유 문자 자가진단", help="받은 권유 문자를 붙여 넣으면 사기 신호를 찾아요")
+    st.caption("'상장 확정', '재매입 보장' 같은 사기 신호 확인")
+with q3.container(border=True):
+    st.page_link("pages/trust.py", label="🧪 AI 신뢰도", help="일반 AI와 비교한 평가 결과")
+    st.caption("근거 없이 물은 일반 AI와 정확도 비교")
+
 # ① 검색창 → 기업명을 공시 브리핑 페이지로 넘김 (DART 실제 조회)
 with st.form("search_form", border=False):
     col_input, col_btn = st.columns([5, 1], vertical_alignment="bottom")

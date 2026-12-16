@@ -14,7 +14,9 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -101,10 +103,15 @@ class AgentRun:
         self.searches = 0
         self.notices: list[str] = []
         self.seen_faq: set[str] = set()
+        self.lock = threading.Lock()          # 도구를 동시에 실행할 때 근거 번호가 꼬이지 않게
 
     # ---- 근거 번호 붙이기 (회사가 여러 개여도 번호가 겹치지 않게) ----
     def _add(self, items: list[dict], company: str = "") -> list[dict]:
         out = []
+        with self.lock:
+            return self._add_locked(items, company, out)
+
+    def _add_locked(self, items, company, out):
         for it in items:
             p = it["id"][0]
             self.count[p] = self.count.get(p, 0) + 1
@@ -120,7 +127,7 @@ class AgentRun:
         self.used[code] = name
         return name
 
-    # ---- 도구 실행 ----
+    # ---- 도구 실행 (작업 기록은 run()이 호출 순서대로 남김) ----
     def call(self, name: str, args: dict) -> dict:
         try:
             out = getattr(self, f"t_{name}")(**args)
@@ -130,10 +137,14 @@ class AgentRun:
             out = {"error": f"DART 조회 실패: {e}"}
         except AttributeError:
             out = {"error": f"없는 도구: {name}"}
-        n = len(out.get("evidence", [])) if isinstance(out, dict) else 0
-        self.trace.append({"tool": name, "args": args,
-                           "result": out.get("error") or out.get("summary") or f"근거 {n}건"})
+        except Exception as e:  # noqa: BLE001 — 도구 하나가 실패해도 에이전트 전체가 멈추지 않게
+            out = {"error": f"도구 실행 오류({type(e).__name__})"}
         return out
+
+    @staticmethod
+    def trace_entry(name: str, args: dict, out: dict) -> dict:
+        n = len(out.get("evidence", [])) if isinstance(out, dict) else 0
+        return {"tool": name, "args": args, "result": out.get("error") or out.get("summary") or f"근거 {n}건"}
 
     def t_search_company(self, name: str) -> dict:
         hits = self.tb.search(name)[:3]
@@ -245,9 +256,13 @@ def _text(content: dict) -> str:
     return "".join(p.get("text", "") for p in content.get("parts", []) if not p.get("thought"))
 
 
-def run(question: str, toolbox: Toolbox, api_key: str, models=None, step_fn=None) -> dict:
+def run(question: str, toolbox: Toolbox, api_key: str, models=None, step_fn=None,
+        on_event: Callable | None = None, wrap: Callable | None = None) -> dict:
     """
     에이전트 실행. step_fn은 테스트용(가짜 Gemini).
+    on_event(kind, data): 진행 상황을 화면에 바로 보여 주기 위한 알림 ("think", "tools", "done", "final")
+    wrap(fn): 도구를 동시에 실행할 때 스레드에서 쓸 함수를 감싸는 방법 (Streamlit 실행 정보 연결용)
+    같은 단계에서 AI가 고른 도구 여러 개는 동시에 실행해요 (예: 기업 2곳 검색) → 응답 시간 단축 (12/16)
     돌려주는 값: {"mode": "agent"|"fail", "sentences", "evidence", "dropped", "trace", "notices", "companies", "reason"}
     """
     step = step_fn or (lambda contents, tools=True: gemini_step(contents, api_key, models, tools))
@@ -257,8 +272,11 @@ def run(question: str, toolbox: Toolbox, api_key: str, models=None, step_fn=None
     contents = [{"role": "user", "parts": [{"text": question}]}]
     t0 = time.time()
     final = None
+    emit = on_event or (lambda kind, data=None: None)
+    wrap = wrap or (lambda fn: fn)
     try:
-        for _ in range(MAX_STEPS):
+        for n_step in range(MAX_STEPS):
+            emit("think", n_step + 1)
             content = step(contents)
             content.setdefault("role", "model")
             contents.append(content)
@@ -266,15 +284,28 @@ def run(question: str, toolbox: Toolbox, api_key: str, models=None, step_fn=None
             if not calls:
                 final = _text(content)
                 break
-            parts = []
-            for c in calls:
-                if len(st.trace) >= MAX_TOOL_CALLS:
-                    out = {"error": "도구 호출 상한에 도달했어요. 지금까지 자료로 답하세요."}
+            outs, jobs = [None] * len(calls), []
+            for i, c in enumerate(calls):
+                if len(st.trace) + len(jobs) >= MAX_TOOL_CALLS:
+                    outs[i] = {"error": "도구 호출 상한에 도달했어요. 지금까지 자료로 답하세요."}
                 elif c["name"] == "search_company" and st.searches >= MAX_COMPANIES:
-                    out = {"error": f"한 번에 {MAX_COMPANIES}개 기업까지만 조사해요."}
+                    outs[i] = {"error": f"한 번에 {MAX_COMPANIES}개 기업까지만 조사해요."}
                 else:
                     st.searches += c["name"] == "search_company"
-                    out = st.call(c["name"], c.get("args") or {})
+                    jobs.append(i)
+            emit("tools", [(calls[i]["name"], calls[i].get("args") or {}) for i in jobs])
+            if len(jobs) > 1:
+                with ThreadPoolExecutor(max_workers=min(4, len(jobs))) as pool:
+                    futs = {i: pool.submit(wrap(st.call), calls[i]["name"], calls[i].get("args") or {}) for i in jobs}
+                    for i, f in futs.items():
+                        outs[i] = f.result()
+            elif jobs:
+                outs[jobs[0]] = st.call(calls[jobs[0]]["name"], calls[jobs[0]].get("args") or {})
+            parts = []
+            for c, out in zip(calls, outs):
+                entry = st.trace_entry(c["name"], c.get("args") or {}, out)
+                st.trace.append(entry)
+                emit("done", entry)
                 parts.append({"functionResponse": {"name": c["name"], "response": {"result": out}}})
             contents.append({"role": "user", "parts": parts})
         sentences = None
@@ -285,6 +316,7 @@ def run(question: str, toolbox: Toolbox, api_key: str, models=None, step_fn=None
                 sentences = None
         if not sentences:
             # 최종 답변이 형식에 맞지 않거나 단계 상한에 도달 → 도구 없이 최종 답변만 요청
+            emit("final")
             contents.append({"role": "user", "parts": [{"text": FINAL_NOW}]})
             sentences = ai.parse_json(_text(step(contents, tools=False))).get("sentences", [])
     except (ai.AIError, ValueError, KeyError, TypeError) as e:
@@ -305,6 +337,13 @@ TOOL_LABELS = {
     "get_financials": "📊 재무 실적", "get_platform_info": "🏦 거래 플랫폼", "search_guide": "📚 투자 가이드",
     "check_fraud_signals": "🚨 사기 신호 검사",
 }
+
+
+def tool_line(name: str, args: dict) -> str:
+    args_txt = ", ".join(f"{k}={v}" for k, v in args.items() if k != "text")
+    if "text" in args:
+        args_txt = (args_txt + ", " if args_txt else "") + "문자 내용"
+    return f"{TOOL_LABELS.get(name, name)} ({args_txt})"
 
 
 def trace_lines(trace: list[dict]) -> list[str]:

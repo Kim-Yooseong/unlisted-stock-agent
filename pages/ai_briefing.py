@@ -5,6 +5,9 @@ AI 브리핑 (Gemini + DART)
 """
 import streamlit as st
 
+import threading
+import time
+
 import agent
 import ai
 import dart
@@ -158,10 +161,45 @@ def live_toolbox() -> agent.Toolbox:
                          stock=lambda code, name: stock_context(code, name), faqs=load_faq, sources=sources)
 
 
+def thread_wrap():
+    """도구를 동시에 실행하는 스레드에서도 Streamlit 캐시가 동작하도록 실행 정보를 연결"""
+    try:
+        from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+    except ImportError:
+        return None
+    ctx = get_script_run_ctx()
+
+    def wrap(fn):
+        def inner(*a, **k):
+            add_script_run_ctx(threading.current_thread(), ctx)
+            return fn(*a, **k)
+        return inner
+    return wrap
+
+
 def run_agent(question: str) -> dict | None:
-    """에이전트 모드. 실패하면 None 대신 실패 정보(작업 기록 포함)를 돌려주고, 화면은 기본 방식으로 대체"""
+    """
+    에이전트 모드. 실패하면 실패 정보(작업 기록 포함)를 돌려주고, 화면은 기본 방식으로 대체.
+    12/16: AI가 고른 도구를 한 줄씩 실시간으로 보여 줌 (기다리는 시간 자체가 '스스로 도구를 고르는' 과정)
+    """
     tb = live_toolbox()
-    res = agent.run(question, tb, GEMINI_KEY, MODELS)
+    box = st.status("🤖 에이전트가 질문에 필요한 자료를 스스로 골라 조사하는 중이에요", expanded=True)
+    t0 = time.time()
+
+    def on_event(kind, data=None):
+        if kind == "think":
+            box.write(f"🧠 {data}단계 · 다음에 부를 도구를 고르는 중…")
+        elif kind == "tools" and data:
+            box.write(("⚡ 동시에 실행: " if len(data) > 1 else "▶ 실행: ") + " · ".join(agent.tool_line(n, a) for n, a in data))
+        elif kind == "done":
+            box.write(f"　✓ {agent.TOOL_LABELS.get(data['tool'], data['tool'])} → {data['result']}")
+        elif kind == "final":
+            box.write("✍️ 모은 근거로 답변을 쓰는 중…")
+
+    res = agent.run(question, tb, GEMINI_KEY, MODELS, on_event=on_event, wrap=thread_wrap())
+    done = res["mode"] == "agent"
+    box.update(label=f"🤖 조사 {'완료' if done else '실패 → 기본 방식으로 답해요'} · 도구 {len(res['trace'])}번 · {time.time() - t0:.0f}초",
+               state="complete" if done else "error", expanded=False)
     res["source"] = dart.pick_source(*tb.sources) if tb.sources else {"type": "live"}
     res["corp_name"] = (res.get("companies") or [""])[0]
     return res
@@ -336,8 +374,8 @@ with st.container(border=True):
     if asked and typed.strip():
         st.session_state["queued_question"] = typed.strip()
     st.markdown("**💡 예시 질문** · 누르면 새 대화로 바로 시작해요")
-    examples = ["컬리에 대한 견해를 말해줘", "구다이글로벌 지금 살 수 있어?",
-                "토스랑 두나무 중 일반인이 살 수 있는 곳은?", "비통일 주권이면 왜 못 사?"]
+    examples = ["컬리에 대한 견해를 말해줘", "토스랑 두나무 중 일반인이 살 수 있는 곳은?",
+                "무신사 상장 확정이라며 재매입 보장해준대, 사도 돼?", "비통일 주권이면 왜 못 사?"]
     cols = st.columns(len(examples))
     for col, ex in zip(cols, examples):
         if col.button(ex, use_container_width=True):
@@ -372,8 +410,7 @@ if question:
         use_agent = GEMINI_KEY and (mode == "🤖 에이전트" or (mode == "자동" and len(companies_in(question)) >= 2))
         result = None
         if use_agent:
-            with st.spinner("🤖 에이전트가 필요한 자료를 골라 조회하는 중이에요... (30초~1분)"):
-                ares = run_agent(question)
+            ares = run_agent(question)
             if ares["mode"] == "agent":
                 result = {"kind": "agent", **ares}
         if result is None:

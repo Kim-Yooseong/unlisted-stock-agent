@@ -87,3 +87,17 @@ def test_companies_shows_only_researched_ones():
                      answer([{"text": "테스트두나무는 Npay에서 일반 종목이에요.", "sources": ["P1"]}]))
     res = agent.run("두나무 살 수 있어?", tb, "key", step_fn=steps)
     assert res["companies"] == ["테스트두나무"]
+
+
+def test_parallel_tools_keep_order_and_report_progress():
+    """12/16: 같은 단계의 도구 여러 개는 동시에 실행, 작업 기록·근거 번호는 겹치지 않고 진행 알림이 옴"""
+    events = []
+    steps = scripted(
+        {"role": "model", "parts": [{"functionCall": {"name": "get_platform_info", "args": {"corp_code": "00000001"}}},
+                                    {"functionCall": {"name": "get_platform_info", "args": {"corp_code": "00000002"}}}]},
+        answer([{"text": "두 회사의 거래 플랫폼 정보를 확인했어요.", "sources": ["P1", "P2"]}]))
+    res = agent.run("토스랑 두나무", toolbox(), "key", step_fn=steps, on_event=lambda k, d=None: events.append(k))
+    assert res["mode"] == "agent"
+    assert [t["args"]["corp_code"] for t in res["trace"]] == ["00000001", "00000002"]
+    assert sorted(e["id"] for e in res["evidence"]) == ["P1", "P2"]
+    assert events[:4] == ["think", "tools", "done", "done"]
