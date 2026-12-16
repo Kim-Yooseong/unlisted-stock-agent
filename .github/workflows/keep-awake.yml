@@ -1,0 +1,23 @@
+# 무료 Streamlit 사이트가 잠들지 않게 6시간마다 방문 (잠들었으면 깨움)
+name: keep-awake
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # 6시간마다 (UTC 기준)
+  workflow_dispatch:          # Actions 탭에서 직접 실행도 가능
+
+permissions:
+  contents: read
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install playwright==1.48.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tools/keep_awake.py
