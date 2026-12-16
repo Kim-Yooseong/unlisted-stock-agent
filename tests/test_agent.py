@@ -101,3 +101,23 @@ def test_parallel_tools_keep_order_and_report_progress():
     assert [t["args"]["corp_code"] for t in res["trace"]] == ["00000001", "00000002"]
     assert sorted(e["id"] for e in res["evidence"]) == ["P1", "P2"]
     assert events[:4] == ["think", "tools", "done", "done"]
+
+
+def test_gemini_step_drops_thinking_config_if_model_rejects_it(monkeypatch):
+    """12/16: '생각 줄이기' 설정을 모르는 모델(400)이면 설정을 빼고 같은 모델로 다시 시도"""
+    sent = []
+
+    class R:
+        def __init__(self, code):
+            self.status_code = code
+
+        def json(self):
+            return {"candidates": [{"content": {"role": "model", "parts": [{"text": "{}"}]}}]}
+
+    def fake_post(url, json, timeout, headers):
+        sent.append("thinkingConfig" in json["generationConfig"])
+        return R(400 if len(sent) == 1 else 200)
+
+    monkeypatch.setattr(agent.requests, "post", fake_post)
+    out = agent.gemini_step([{"role": "user", "parts": [{"text": "q"}]}], "key", ["m"])
+    assert out["role"] == "model" and sent == [True, False]

@@ -221,19 +221,24 @@ class AgentRun:
 def gemini_step(contents: list, api_key: str, models=None, tools: bool = True) -> dict:
     """대화 내용을 보내고 모델의 다음 응답(content)을 받습니다. 모델이 안 되면 다음 모델을 시도."""
     body = {"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents,
-            "generationConfig": {"temperature": 0.1}}
+            "generationConfig": {"temperature": 0.1, "thinkingConfig": {"thinkingLevel": "low"}}}
+    # 12/16: 도구 고르기는 깊은 추론이 필요 없어 '생각' 단계를 낮춤 → 단계당 응답 시간 단축.
+    #        이 설정을 모르는 모델이면(400) 설정을 빼고 같은 모델로 다시 시도
     if tools:
         body["tools"] = [{"functionDeclarations": TOOL_DECLS}]
     last = "AI(Gemini) 응답을 받지 못했어요."
     for model in list(dict.fromkeys(list(models or []) + ai.DEFAULT_MODELS)):
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 r = requests.post(ai.GEMINI_URL.format(model=model), json=body, timeout=ai.TIMEOUT,
                                   headers={"x-goog-api-key": api_key, "Content-Type": "application/json"})
             except requests.RequestException:
                 last = "AI(Gemini) 서버에 연결하지 못했어요."
                 break
-            if r.status_code in (500, 502, 503, 504) and attempt == 0:
+            if r.status_code == 400 and "thinkingConfig" in body["generationConfig"]:
+                body["generationConfig"].pop("thinkingConfig")
+                continue
+            if r.status_code in (500, 502, 503, 504) and attempt < 2:
                 time.sleep(ai.RETRY_WAIT)
                 continue
             if r.status_code == 429:
