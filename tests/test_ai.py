@@ -343,3 +343,23 @@ def test_fraud_notice_no_false_alarm_on_plain_questions():
     for q in ["무신사 문자 알림 받으려면?", "증권사 전화 상담으로 살 수 있어?", "Npay 업체 수수료는?"]:
         assert ai.fraud_notice(q) == ""
     assert ai.fraud_notice("[OO인베스트먼트] 법인 계좌로 입금하세요", strict=False)  # 붙여 넣은 권유 문자는 경고
+
+
+def test_call_gemini_drops_thinking_config_if_rejected(monkeypatch):
+    """12/16: '생각 줄이기' 설정을 모르는 모델(400)이면 키 오류로 오해하지 않고 설정을 빼서 다시 시도"""
+    sent = []
+
+    class R:
+        def __init__(self, code):
+            self.status_code = code
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": '{"ok": 1}'}]}}]}
+
+    def fake_post(url, json, timeout, headers):
+        sent.append("thinkingConfig" in json["generationConfig"])
+        return R(400 if len(sent) == 1 else 200)
+
+    monkeypatch.setattr(ai.requests, "post", fake_post)
+    assert ai.call_gemini("q", "key", ["m"]) == {"ok": 1}
+    assert sent == [True, False]

@@ -42,23 +42,29 @@ def call_gemini(prompt: str, api_key: str, models: list[str] | None = None) -> d
         raise AIError("Gemini API 키가 설정되지 않았어요.")
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json",
+                             "thinkingConfig": {"thinkingLevel": "low"}},
     }
+    # 12/16: 의도 파악·근거 안 문장 쓰기는 깊은 추론이 필요 없어 '생각' 단계를 낮춤 → 응답 시간 단축.
+    #        이 설정을 모르는 모델이면(400) 설정을 빼고 같은 모델로 다시 시도
     last_error = "Gemini 응답을 받지 못했어요."
     # 설정한 모델 다음에 기본 모델들도 차례로 시도 (중복 제거)
     order = list(dict.fromkeys(list(models or []) + DEFAULT_MODELS))
     for model in order:
-        for attempt in range(2):  # 서버가 바쁠 때(5xx)는 잠깐 쉬고 한 번 더
+        for attempt in range(3):  # 서버가 바쁠 때(5xx)는 잠깐 쉬고 한 번 더 / 설정 거절(400)이면 설정 빼고 다시
             try:
                 resp = requests.post(GEMINI_URL.format(model=model), json=body, timeout=TIMEOUT,
                                      headers={"x-goog-api-key": api_key, "Content-Type": "application/json"})
             except requests.RequestException:
                 last_error = "AI(Gemini) 서버에 연결하지 못했어요."
                 break
+            if resp.status_code == 400 and "thinkingConfig" in body["generationConfig"]:
+                body["generationConfig"].pop("thinkingConfig")
+                continue
             if resp.status_code in (500, 502, 503, 504):
                 last_error = (f"AI(Gemini) 서버가 일시적으로 바빠요({resp.status_code}). "
                               "구글 쪽 문제라 잠시 후 다시 물어보면 대부분 해결돼요.")
-                if attempt == 0:
+                if attempt < 2:
                     time.sleep(RETRY_WAIT)
                     continue
                 break
