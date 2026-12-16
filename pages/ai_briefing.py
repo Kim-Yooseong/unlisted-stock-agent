@@ -356,7 +356,7 @@ def render(res: dict, key: str = "new"):
                 date = f"{e['date']} · " if e.get("date") else ""
                 st.markdown(f"**[{num[e['id']]}]** {icon.get(e['id'][0], '')} {date}{title} · {e['category']}")
     if res.get("check_briefing"):
-        render_checklist(res.get("stock"), res["check_briefing"], "최근 1년", res.get("fins"))
+        render_checklist(res.get("stock"), res["check_briefing"], "최근 1년", res.get("fins"), res.get("corp_name", ""))
     explain_and_suggest(res, key)
 
 

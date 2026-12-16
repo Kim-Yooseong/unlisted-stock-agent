@@ -5,6 +5,10 @@
 AI는 쓰지 않고, 항목마다 근거(어떤 공시·어떤 데이터)를 함께 돌려줍니다.
 '사라/팔아라' 같은 추천은 하지 않고, 투자 전에 확인해야 할 점을 보여주는 용도입니다.
 """
+import csv
+import os
+import re
+
 import manual_data
 
 OK, WARN, INFO = "ok", "warn", "info"
@@ -46,12 +50,33 @@ def ipo_stage(stock: dict | None, groups: dict) -> tuple[int, str]:
     return -1, basis
 
 
+_MARKET_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "market_manual.csv")
+
+
+def _bare(name: str) -> str:
+    """'주식회사 컬리', '(주)컬리' → '컬리'"""
+    return re.sub(r"주식회사|\(주\)|㈜|\s", "", name or "")
+
+
+def market_rows(corp_name: str, path: str = _MARKET_CSV) -> list[dict]:
+    """시장 현황(직접 확인한 거래 순위) 표에 이 기업이 있으면 그 행들을 돌려줍니다."""
+    key = _bare(corp_name)
+    if not key:
+        return []
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return [r for r in csv.DictReader(f) if _bare(r.get("기업", "")) == key]
+    except OSError:
+        return []
+
+
 def _latest(items: list[dict]) -> str:
     d = items[0]
     return f"{d.get('report_nm', '').strip()} ({d['date']})"
 
 
-def build_checklist(stock: dict | None, briefing: dict, period: str, fins: list[dict] | None = None) -> list[dict]:
+def build_checklist(stock: dict | None, briefing: dict, period: str, fins: list[dict] | None = None,
+                    corp_name: str = "") -> list[dict]:
     """
     체크리스트 항목 목록. 항목: {topic, status(ok/warn/info), text, basis, url}
     briefing 은 dart.build_briefing 결과, period 는 '최근 1년' 같은 조회 기간.
@@ -84,6 +109,17 @@ def build_checklist(stock: dict | None, briefing: dict, period: str, fins: list[
         else:
             add("장외 구매", OK, f"{platforms}에서 거래 정보를 볼 수 있어요"
                 + (f" ({share})." if share else ".") + " 플랫폼마다 가격이 다를 수 있어요.", basis)
+    elif ranks := market_rows(corp_name):
+        # 종목 카드엔 없지만 시장 현황(거래 순위)에서 직접 확인한 적이 있는 기업
+        seen = " · ".join(f"{r['플랫폼']} {r['지표'].split(' (')[0]} {r['순위']}위"
+                          + (f" ({r['값']})" if r.get("값") and not r.get("단위") else "") for r in ranks)
+        expert = any("전문" in r.get("값", "") for r in ranks)
+        basis = " · ".join(sorted({f"{r['출처']} · {r['확인방법']} · 확인일 {r['확인일']}" for r in ranks}))
+        if expert:
+            add("장외 구매", WARN, f"시장 현황에서 확인됨: {seen}. 전문투자자만 살 수 있는 종목일 수 있어요. "
+                "가격·거래 조건은 플랫폼에서 직접 확인하세요.", basis)
+        else:
+            add("장외 구매", OK, f"시장 현황에서 확인됨: {seen}. 가격·거래 조건은 플랫폼에서 직접 확인하세요.", basis)
     else:
         add("장외 구매", INFO, "종목 카드에 없는 기업이라 장외 거래 가능 여부는 확인하지 못했어요. "
             "각 플랫폼에서 직접 검색해 보세요.")

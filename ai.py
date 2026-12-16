@@ -19,6 +19,7 @@ import time
 import requests
 
 import dart
+import checklist
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]  # 무료 등급 모델 (앞에서부터 시도)
@@ -332,6 +333,11 @@ def buy_guide(corp_name: str, stock: dict | None, platforms: list[dict]) -> str:
         note = " · ".join(x for x in [stock.get("주권구분", ""), stock.get("플랫폼비고", "")] if x)
         status = (f"**{corp_name}의 장외 등록 현황**: {plat}" + (f" ({note})" if note else "")
                   + f" — {stock.get('플랫폼확인방법', '')}, 확인일 {stock.get('플랫폼확인일', '')}")
+    elif ranks := checklist.market_rows(corp_name):
+        seen = " · ".join(f"{r['플랫폼']} {r['지표'].split(' (')[0]} {r['순위']}위"
+                          + (f" ({r['값']})" if r.get("값") and not r.get("단위") else "") for r in ranks)
+        status = (f"**{corp_name}**은(는) 종목 카드에는 없지만 **시장 현황**에서 확인됐어요: {seen} "
+                  f"— {ranks[0].get('확인방법', '')}, 확인일 {ranks[0].get('확인일', '')}. 가격·조건은 플랫폼에서 직접 확인하세요.")
     else:
         status = (f"**{corp_name}**은(는) 이 서비스의 종목 카드에 없어 **장외 플랫폼 등록 여부를 확인하지 못했어요.** "
                   "아래 플랫폼에서 기업 이름으로 직접 검색해 보세요.")
@@ -637,7 +643,14 @@ def answer(question: str, company: dict, disclosures: list[dict], intent: dict,
     """
     briefing = dart.build_briefing(company, disclosures, intent["days"])
     context = build_context(company, stock, faqs)
-    if question_topic(question) == "buy" and not stock:
+    ranks = [] if stock else checklist.market_rows(company.get("corp_name", ""))
+    if ranks:
+        # 종목 카드엔 없지만 시장 현황(거래 순위)에서 직접 확인한 기업: 그 사실을 근거로 줌
+        r = ranks[0]
+        context.append({"id": "P1", "date": r.get("확인일", ""), "category": f"거래 플랫폼({r.get('확인방법', '')})",
+                        "title": " · ".join(f"{x['플랫폼']} {x['지표']} {x['순위']}위 {x.get('값', '')}{x.get('단위', '')}".strip()
+                                            for x in ranks), "url": r.get("출처URL", "")})
+    elif question_topic(question) == "buy" and not stock:
         # 종목 카드에 없는 기업: '확인하지 못했다'는 사실 자체를 근거로 줘서 AI가 지어내지 않게 함
         context.append({"id": "P1", "date": "", "category": "거래 플랫폼(이 서비스 미확인)",
                         "title": "이 서비스의 종목 카드에 없는 기업이라 Npay·서울거래·K-OTC·38 등록 여부를 확인하지 않았음. "

@@ -73,3 +73,19 @@ def test_offering_paper_item():
     has = {"groups": {"IPO·상장": [{"report_nm": "증권신고서(지분증권)", "date": "2026.05.06", "rcept_dt": "20260506", "url": "u"}]}}
     item = next(i for i in checklist.build_checklist(None, has, "최근 1년") if i["topic"] == "공모 서류")
     assert "공모 서류가 있어요" in item["text"]
+
+
+def test_market_rank_used_when_no_stock_card(tmp_path):
+    p = tmp_path / "m.csv"
+    p.write_text("플랫폼,순위,기업,지표,값,단위,출처,출처URL,확인일,확인방법\n"
+                 "Npay 비상장,6,컬리,거래 많은 순 (12/08 기준),일반 종목,,Npay,https://x,2026-12-08,직접 확인\n",
+                 encoding="utf-8")
+    assert checklist.market_rows("주식회사 컬리", str(p))[0]["순위"] == "6"
+    assert checklist.market_rows("(주)컬리", str(p))
+    assert not checklist.market_rows("무신사", str(p))
+    item = next(i for i in checklist.build_checklist(None, _briefing([]), "최근 1년", corp_name="주식회사 컬리")
+                if i["topic"] == "장외 구매")
+    assert item["status"] == "ok" and "Npay 비상장" in item["text"] and "6위" in item["text"]
+    unknown = next(i for i in checklist.build_checklist(None, _briefing([]), "최근 1년", corp_name="없는회사")
+                   if i["topic"] == "장외 구매")
+    assert unknown["status"] == "info"

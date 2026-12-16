@@ -145,7 +145,7 @@ render_financials(fins, fin_src, note)
 # ----- 2-2) 투자 전 체크리스트 (규칙 판단) -----
 stock, _ = stock_context(corp["corp_code"], corp["corp_name"])
 period = f"최근 {days // 365}년" if days % 365 == 0 else f"최근 {days}일"
-render_checklist(stock, briefing, period, fins)
+render_checklist(stock, briefing, period, fins, corp["corp_name"])
 
 # ----- 3) 분류별 공시 목록 -----
 if briefing["groups"]:

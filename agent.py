@@ -23,6 +23,7 @@ from typing import Callable
 import requests
 
 import ai
+import checklist
 import dart
 
 MAX_STEPS = 5         # 모델이 도구를 고르는 단계 수 상한
@@ -186,6 +187,11 @@ class AgentRun:
     def t_get_platform_info(self, corp_code: str) -> dict:
         name = self._name(corp_code)
         stock, guides = self.tb.stock(corp_code, name)
+        if not stock and (ranks := checklist.market_rows(name)):
+            items = [{"id": "P0", "date": r.get("확인일", ""), "category": f"거래 플랫폼({r.get('확인방법', '')})",
+                      "title": f"{name}: {r['플랫폼']} {r['지표']} {r['순위']}위 {r.get('값', '')}{r.get('단위', '')}".strip(),
+                      "url": r.get("출처URL", "")} for r in ranks]
+            return {"evidence": self._add(items, name), "summary": "시장 현황 거래 순위에서 확인"}
         if not stock:
             item = {"id": "P0", "date": "", "category": "거래 플랫폼(이 서비스 미확인)",
                     "title": f"{name}은 이 서비스의 종목 카드에 없어 Npay·서울거래·K-OTC 등록 여부를 확인하지 않았음. "

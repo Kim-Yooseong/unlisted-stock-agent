@@ -405,10 +405,11 @@ def coming_soon(title: str, icon: str, items: list[str]):
     show_disclaimer()
 
 
-def render_checklist(stock: dict | None, briefing: dict, period: str, fins: list[dict] | None = None):
+def render_checklist(stock: dict | None, briefing: dict, period: str, fins: list[dict] | None = None,
+                     corp_name: str = ""):
     """🧭 투자 전 체크리스트 + 상장 진행 단계 (AI 브리핑·공시 브리핑 공용)"""
     import checklist
-    items = checklist.build_checklist(stock, briefing, period, fins)
+    items = checklist.build_checklist(stock, briefing, period, fins, corp_name)
     step, basis = checklist.ipo_stage(stock, briefing.get("groups", {}))
     with st.container(border=True):
         st.markdown(f"**🧭 투자 전 체크리스트** · {checklist.summary(items)}")

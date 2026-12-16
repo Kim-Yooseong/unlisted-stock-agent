@@ -231,9 +231,16 @@ def test_buy_question_focus_and_unknown_platform_evidence():
     res = ai.answer("컬리를 구매하려면 어떻게 해야해?", company, disc,
                     {"company": "컬리", "days": 365, "categories": []}, "")
     p1 = [e for e in res["evidence"] if e["id"] == "P1"]
-    assert p1 and "확인하지 않았음" in p1[0]["title"]
+    # 컬리는 종목 카드엔 없지만 시장 현황(Npay 거래 순위)에서 직접 확인됨 → 그 사실이 근거
+    assert p1 and "Npay 비상장" in p1[0]["title"] and p1[0]["date"]
     guide = ai.buy_guide("주식회사 컬리", None, [{"name": "K-OTC", "url": "https://www.k-otc.or.kr"}])
-    assert "확인하지 못했어요" in guide and "증권사 계좌" in guide and "사기" in guide
+    assert "시장 현황" in guide and "증권사 계좌" in guide and "사기" in guide
+    # 어디에도 없는 기업은 여전히 '확인하지 않았음'
+    res2 = ai.answer("가나다회사 사려면?", {"corp_name": "가나다회사"}, [], {"days": 365, "categories": []}, "")
+    p1 = [e for e in res2["evidence"] if e["id"] == "P1"]
+    assert p1 and "확인하지 않았음" in p1[0]["title"]
+    guide = ai.buy_guide("가나다회사", None, [{"name": "K-OTC", "url": "https://www.k-otc.or.kr"}])
+    assert "확인하지 못했어요" in guide
 
 
 def test_ids_removed_from_sentence_text():
