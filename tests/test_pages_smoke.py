@@ -21,6 +21,9 @@ def test_page_opens_without_error(page, monkeypatch):
     for key in ("DART_API_KEY", "GEMINI_API_KEY", "SUPABASE_URL", "SUPABASE_KEY", "SUPABASE_ANON_KEY"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.chdir(ROOT)
-    at = testing.AppTest.from_file(str(ROOT / "pages" / f"{page}.py"), default_timeout=60)
+    # 페이지끼리 링크(st.page_link)가 있어 app.py(메뉴 포함)로 띄운 뒤 해당 페이지로 이동
+    at = testing.AppTest.from_file(str(ROOT / "app.py"), default_timeout=90)
     at.run()
+    if page != "home":
+        at.switch_page(f"pages/{page}.py").run()
     assert not at.exception, f"{page}: {[e.value for e in at.exception]}"
