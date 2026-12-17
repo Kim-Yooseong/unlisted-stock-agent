@@ -185,7 +185,8 @@ def build_checklist(stock: dict | None, briefing: dict, period: str, fins: list[
         add("위험 신호", WARN, f"소송·감사의견 등 위험 신호 공시가 {len(risk)}건 있어요. 원문을 꼭 확인하세요.",
             f"DART 공시: {_latest(risk)}", risk[0].get("url", ""))
     else:
-        add("위험 신호", OK, f"{period} 동안 소송·횡령·감사의견 같은 위험 신호 공시는 없었어요.", "DART 공시 목록")
+        add("위험 신호", OK, f"{period} 동안 소송·횡령·감사의견 같은 위험 신호 공시는 없었어요. "
+            "(DART 공시에 없다는 뜻이지, 위험이 없다는 뜻은 아니에요)", "DART 공시 목록")
 
     # 5) 최대주주·지분 변동
     holder = groups.get("최대주주·지분 변동", [])

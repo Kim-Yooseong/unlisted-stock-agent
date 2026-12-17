@@ -12,6 +12,26 @@ from utils import show_source, fetch_offerings, get_secret, load_csv, show_discl
 st.title("📅 IPO 일정")
 st.caption("상장 예비심사 청구 → 승인 → 증권신고서 제출 → 공모주 청약 → 상장 순서로 진행돼요.")
 
+# ----- 0) 비상장 → 상장 사다리 (12/17, 대만 창구·흥구·상구 다층 시장 구조 참고) -----
+with st.expander("🪜 비상장 → 상장 사다리 · 기업은 어떤 단계를 거쳐 상장할까?", expanded=False):
+    STEPS = [
+        ("🌱", "증권형 크라우드펀딩", "초기 스타트업이 여러 사람에게 소액 투자를 받는 단계. 되팔기가 특히 어려워요.", None),
+        ("🤝", "장외 거래 플랫폼", "Npay·서울거래 비상장. 기존 주주끼리 증권사 계좌로 사고팔아요.", ("pages/market.py", "📊 시장 현황")),
+        ("🏛️", "K-OTC", "금융투자협회가 운영하는 제도권 장외시장. 등록·지정 요건이 있어요.", ("pages/stock_cards.py", "🗂️ 종목 카드")),
+        ("📝", "상장 예비심사 → 증권신고서", "거래소 심사를 통과하면 증권신고서를 내고 공모주 청약을 받아요.", None),
+        ("🚀", "코넥스 · 코스닥 · 코스피", "증권시장에 상장. 이후엔 증권사 앱에서 일반 주식처럼 거래해요.", None),
+    ]
+    cols = st.columns(len(STEPS))
+    for i, (col, (icon, name, desc, link)) in enumerate(zip(cols, STEPS)):
+        with col:
+            st.markdown(f"<div style='text-align:center;font-size:26px'>{icon}</div>"
+                        f"<div style='text-align:center;font-weight:600'>{i + 1}. {name}</div>", unsafe_allow_html=True)
+            st.caption(desc)
+            if link:
+                st.page_link(link[0], label=link[1])
+    st.caption("아래로 갈수록 공시 의무가 커지고 정보가 많아져요. 이 서비스는 2~4단계의 정보를 모아 보여 줘요. "
+               "기업이 반드시 모든 단계를 거치는 건 아니에요.")
+
 # ----- 1) DART 증권신고서 -----
 st.subheader("🚀 최근 증권신고서(지분증권) 제출 기업")
 st.caption("증권신고서는 공모(청약) 직전에 내는 서류예요. 신규 상장 공모와 상장사 유상증자가 함께 포함돼요.")

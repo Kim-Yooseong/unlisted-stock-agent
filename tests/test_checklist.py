@@ -93,3 +93,9 @@ def test_market_rank_used_when_no_stock_card(tmp_path):
     unknown = next(i for i in checklist.build_checklist(None, _briefing([]), "최근 1년", corp_name="없는회사")
                    if i["topic"] == "장외 구매")
     assert unknown["status"] == "info"
+
+
+def test_no_risk_disclosure_is_not_no_risk():
+    """12/17 (톈옌차 원칙 참고): '공시가 없다'를 '위험이 없다'로 말하지 않기"""
+    item = next(i for i in checklist.build_checklist(None, _briefing([]), "최근 1년") if i["topic"] == "위험 신호")
+    assert item["status"] == "ok" and "위험이 없다는 뜻은 아니에요" in item["text"]
