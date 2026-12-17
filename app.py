@@ -17,7 +17,7 @@ for _name in ("manual_data", "faq", "tax", "db", "dart", "financials", "checklis
     if not _file or not os.path.exists(_file):
         continue
     _mtime = os.path.getmtime(_file)
-    if getattr(_mod, "_loaded_mtime", None) not in (None, _mtime):
+    if getattr(_mod, "_loaded_mtime", None) != _mtime:   # 처음 보는 모듈도 한 번은 새로 불러옴
         _mod = importlib.reload(_mod)
     _mod._loaded_mtime = _mtime
 
