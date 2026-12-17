@@ -46,12 +46,21 @@ def parse(item: dict) -> dict | None:
     }
 
 
-def fetch_live(api_key: str, corp_code: str, days: int = 365) -> list[dict]:
+def fetch_raw(api_key: str, corp_code: str, days: int = 365) -> list[dict]:
+    """DART 원본 목록 (화면 캐시는 원본만 저장 → 계산 방식을 고쳐도 바로 반영)"""
     end = date.today()
     data = dart._get_json("piicDecsn.json", api_key, corp_code=corp_code,
                           bgn_de=(end - timedelta(days=days)).strftime("%Y%m%d"), end_de=end.strftime("%Y%m%d"))
-    out = [p for p in (parse(i) for i in data.get("list", [])) if p]
+    return data.get("list", [])
+
+
+def summarize_all(raw: list[dict]) -> list[dict]:
+    out = [p for p in (parse(i) for i in raw) if p]
     return sorted(out, key=lambda p: p["date"], reverse=True)
+
+
+def fetch_live(api_key: str, corp_code: str, days: int = 365) -> list[dict]:
+    return summarize_all(fetch_raw(api_key, corp_code, days))
 
 
 def eok(won: int) -> str:

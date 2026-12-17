@@ -144,9 +144,9 @@ render_financials(fins, fin_src, note)
 
 # ----- 2-1-1) 유상증자 상세 (12/17, 운용사 리서치 관점 피드백: 발행가·희석률을 바로 보고 싶다) -----
 @st.cache_data(ttl=60 * 60 * 6, show_spinner=False)
-def cached_capital(key: str, corp_code: str) -> list[dict]:
+def cached_capital_raw(key: str, corp_code: str) -> list[dict]:
     import capital
-    return capital.fetch_live(key, corp_code)
+    return capital.fetch_raw(key, corp_code)
 
 
 if api_key and any("유상증자" in d.get("report_nm", "") for d in briefing["groups"].get("자금조달·지분 희석", [])):
@@ -154,7 +154,7 @@ if api_key and any("유상증자" in d.get("report_nm", "") for d in briefing["g
     import checklist
     import manual_data
     try:
-        incs = cached_capital(api_key, corp["corp_code"])
+        incs = capital.summarize_all(cached_capital_raw(api_key, corp["corp_code"]))
     except Exception:
         incs = []   # 실시간 조회가 안 되면 표시하지 않음 (지어내지 않음)
     if incs:
