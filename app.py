@@ -11,7 +11,7 @@ import streamlit as st
 
 # 12/17: 배포 서버가 코드를 새로 받아도 공용 모듈(utils 등)은 예전 것을 메모리에 들고 있는 일이 반복됨
 # (12/08 캐시, 12/17 종목 카드 오류·면책 문구 미반영) → 파일이 바뀐 모듈만, 의존 순서대로 다시 불러옴
-for _name in ("manual_data", "faq", "tax", "db", "dart", "financials", "checklist", "ai", "agent", "utils"):
+for _name in ("manual_data", "faq", "tax", "db", "dart", "financials", "checklist", "capital", "ai", "agent", "utils"):
     _mod = sys.modules.get(_name)
     _file = getattr(_mod, "__file__", None)
     if not _file or not os.path.exists(_file):

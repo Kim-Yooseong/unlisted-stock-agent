@@ -142,6 +142,32 @@ audits = [d for d in briefing["groups"].get("정기·감사 보고", []) if "감
 note = f"가장 최근 감사보고서: [{audits[0]['report_nm'].strip()} ({audits[0]['date']})]({audits[0]['url']})" if audits else ""
 render_financials(fins, fin_src, note)
 
+# ----- 2-1-1) 유상증자 상세 (12/17, 운용사 리서치 관점 피드백: 발행가·희석률을 바로 보고 싶다) -----
+@st.cache_data(ttl=60 * 60 * 6, show_spinner=False)
+def cached_capital(key: str, corp_code: str) -> list[dict]:
+    import capital
+    return capital.fetch_live(key, corp_code)
+
+
+if api_key and any("유상증자" in d.get("report_nm", "") for d in briefing["groups"].get("자금조달·지분 희석", [])):
+    import capital
+    import checklist
+    import manual_data
+    try:
+        incs = cached_capital(api_key, corp["corp_code"])
+    except Exception:
+        incs = []   # 실시간 조회가 안 되면 표시하지 않음 (지어내지 않음)
+    if incs:
+        bare = checklist._bare(corp["corp_name"])
+        otc = next(((f"{r['플랫폼']} {r['가격종류']}({r['확인시각'][5:10].replace('-', '/')})", int(r["가격"]))
+                    for name, rows in manual_data.load_prices().items() if checklist._bare(name) == bare
+                    for r in rows if r.get("가격", "").isdigit()), None)
+        st.markdown("##### 💧 유상증자 상세")
+        for p in incs[:3]:
+            st.markdown(f"- **{p['date']}** · {capital.summary(p, otc)}" + (f" · [원문 ↗]({p['url']})" if p["url"] else ""))
+        st.caption("출처: DART 주요사항보고서(유상증자 결정) API · 주당 금액과 희석률은 앱이 계산한 값이에요. "
+                   "정확한 발행가액은 원문에서 확인하세요. 장외 가격은 사람이 화면을 보고 옮긴 참고값이에요.")
+
 # ----- 2-2) 투자 전 체크리스트 (규칙 판단) -----
 stock, _ = stock_context(corp["corp_code"], corp["corp_name"])
 period = f"최근 {days // 365}년" if days % 365 == 0 else f"최근 {days}일"
