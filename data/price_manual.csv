@@ -1,24 +1,24 @@
-기업,플랫폼,가격종류,가격,확인시각,확인방법,출처URL
-두나무,Npay 비상장,체결평균가,136000,2026-12-17 13:40,직접 확인,https://ustock.naver.com
-두나무,서울거래 비상장,기준가,가격 조회제한,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-컬리,Npay 비상장,체결평균가,21700,2026-12-17 13:40,직접 확인,https://ustock.naver.com
-컬리,서울거래 비상장,기준가,22500,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-무신사,Npay 비상장,체결평균가,20600,2026-12-17 13:40,직접 확인,https://ustock.naver.com
-무신사,서울거래 비상장,기준가,가격 조회제한,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-야놀자,Npay 비상장,체결평균가,11700,2026-12-17 13:40,직접 확인,https://ustock.naver.com
-야놀자,서울거래 비상장,기준가,12600,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-비바리퍼블리카,Npay 비상장,체결평균가,미제공(전문종목),2026-12-17 13:40,직접 확인,https://ustock.naver.com
-비바리퍼블리카,서울거래 비상장,기준가,가격 조회제한,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-리벨리온,서울거래 비상장,기준가,가격 조회제한,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-퓨리오사AI,서울거래 비상장,기준가,가격 조회제한,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-구다이글로벌,서울거래 비상장,기준가,가격 조회제한,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-아리바이오,K-OTC,현재가,23050,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr
-에스엠랩,Npay 비상장,체결평균가,425,2026-12-17 13:40,직접 확인,https://ustock.naver.com
-에스엠랩,서울거래 비상장,기준가,444,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-셀메드,Npay 비상장,체결평균가,3740,2026-12-17 13:40,직접 확인,https://ustock.naver.com
-쎄니팡,서울거래 비상장,기준가,590,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-앤에스,서울거래 비상장,기준가,200,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
-시큐아이,K-OTC,현재가,15000,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr
-비보존,K-OTC,현재가,3600,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr
-티맥스소프트,K-OTC,현재가,37900,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr
-SK에코플랜트,K-OTC,현재가,86500,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr
+기업,플랫폼,가격종류,가격,주문건수,확인시각,확인방법,출처URL
+두나무,Npay 비상장,체결평균가,136000,126,2026-12-17 13:40,직접 확인,https://ustock.naver.com
+두나무,서울거래 비상장,기준가,가격 조회제한,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+컬리,Npay 비상장,체결평균가,21700,24,2026-12-17 13:40,직접 확인,https://ustock.naver.com
+컬리,서울거래 비상장,기준가,22500,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+무신사,Npay 비상장,체결평균가,20600,74,2026-12-17 13:40,직접 확인,https://ustock.naver.com
+무신사,서울거래 비상장,기준가,가격 조회제한,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+야놀자,Npay 비상장,체결평균가,11700,48,2026-12-17 13:40,직접 확인,https://ustock.naver.com
+야놀자,서울거래 비상장,기준가,12600,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+비바리퍼블리카,Npay 비상장,체결평균가,미제공(전문종목),,2026-12-17 13:40,직접 확인,https://ustock.naver.com
+비바리퍼블리카,서울거래 비상장,기준가,가격 조회제한,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+리벨리온,서울거래 비상장,기준가,가격 조회제한,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+퓨리오사AI,서울거래 비상장,기준가,가격 조회제한,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+구다이글로벌,서울거래 비상장,기준가,가격 조회제한,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+아리바이오,K-OTC,현재가,23050,,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr
+에스엠랩,Npay 비상장,체결평균가,425,15,2026-12-17 13:40,직접 확인,https://ustock.naver.com
+에스엠랩,서울거래 비상장,기준가,444,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+셀메드,Npay 비상장,체결평균가,3740,31,2026-12-17 13:40,직접 확인,https://ustock.naver.com
+쎄니팡,서울거래 비상장,기준가,590,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+앤에스,서울거래 비상장,기준가,200,,2026-12-17 13:45,직접 확인,https://www.seoulexchange.kr
+시큐아이,K-OTC,현재가,15000,,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr
+비보존,K-OTC,현재가,3600,,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr
+티맥스소프트,K-OTC,현재가,37900,,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr
+SK에코플랜트,K-OTC,현재가,86500,,2026-12-17 13:40,직접 확인,https://www.k-otc.or.kr

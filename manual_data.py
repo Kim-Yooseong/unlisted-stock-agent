@@ -139,7 +139,9 @@ def price_text(row: dict) -> str:
     """'Npay 비상장 체결평균가 21,700원' / '서울거래 비상장 가격 조회제한'"""
     v = row.get("가격", "").strip()
     if v.isdigit():
-        return f"{row['플랫폼']} {row['가격종류']} {int(v):,}원"
+        orders = str(row.get("주문건수", "") or "").strip()
+        # 12/17 스왑 거래소 관점 피드백: 유동성 참고로 그날 전체 주문 건수(Npay 화면 표기)
+        return f"{row['플랫폼']} {row['가격종류']} {int(v):,}원" + (f" (전체 주문 {orders}건)" if orders else "")
     return f"{row['플랫폼']} {v}"
 
 

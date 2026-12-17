@@ -62,7 +62,7 @@ def test_price_reference_file():
     prices = md.load_prices()
     assert prices, "data/price_manual.csv를 읽지 못했어요"
     kurly = prices["컬리"]
-    assert md.price_text(kurly[0]) == "Npay 비상장 체결평균가 21,700원"
+    assert md.price_text(kurly[0]) == "Npay 비상장 체결평균가 21,700원 (전체 주문 24건)"
     assert "3.7%" in md.price_gap(kurly)
     assert md.price_gap(prices["비바리퍼블리카"]) == ""
     assert "가격 조회제한" in md.price_text(prices["무신사"][1])
