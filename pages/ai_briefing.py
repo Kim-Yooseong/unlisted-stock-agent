@@ -6,6 +6,8 @@ AI 브리핑 (Gemini + DART)
 import streamlit as st
 
 import threading
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import time
 
 import agent
@@ -277,8 +279,54 @@ def render_agent(res: dict, key: str):
     explain_and_suggest({**res, "mode": "ai"}, key)
 
 
+# 12/17: 같은 질문에 대한 최근 답 재사용 (배포 서버에서 Gemini 답변에 1~2분 걸려서, 시연·여러 사람이 같은 예시를 누를 때 바로 보여 줌)
+KST = ZoneInfo("Asia/Seoul")
+ANSWER_TTL = 6 * 60 * 60   # 6시간 지나면 새로 조사
+
+
+@st.cache_resource(show_spinner=False)
+def _answer_store() -> dict:
+    """서버 전체가 같이 쓰는 '최근 답' 저장소 {(방식, 질문): (저장 시각, 결과)}"""
+    return {}
+
+
+def answer_key(question: str, use_agent: bool) -> tuple:
+    return ("agent" if use_agent else "basic", " ".join(question.split()))
+
+
+def reusable(res: dict) -> bool:
+    """AI가 끝까지 답한 결과만 저장 (오류·규칙 대체 답은 다시 시도할 수 있게 저장하지 않음)"""
+    return res.get("kind") == "agent" or res.get("kind") == "faq" or (res.get("kind") == "answer" and res.get("mode") == "ai"
+                                                                       and not res.get("agent_fail"))
+
+
+def recent_answer(key: tuple, now: float | None = None) -> tuple[float, dict] | None:
+    hit = _answer_store().get(key)
+    now = time.time() if now is None else now
+    if hit and now - hit[0] < ANSWER_TTL:
+        return hit
+    return None
+
+
+def render_reused(res: dict, key: str):
+    """최근 답을 다시 보여 줄 때: 언제 만든 답인지 밝히고, 새로 조사하는 버튼 제공"""
+    info = res["reused"]
+    c1, c2 = st.columns([4, 1], vertical_alignment="center")
+    c1.info(f"⚡ 같은 질문에 {info['minutes']}분 전({info['at']}) 조사한 답을 바로 보여 드려요. "
+            "근거·검증 결과는 그때 그대로예요.", icon="⚡")
+    c2.button("🔄 새로 조사", key=f"fresh_{key}", on_click=ask_fresh, args=(res.get("question", ""),),
+              use_container_width=True)
+
+
+def ask_fresh(q: str):
+    st.session_state["force_fresh"] = True
+    st.session_state["queued_question"] = q
+
+
 def render(res: dict, key: str = "new"):
     """결과 하나를 화면에 그립니다."""
+    if res.get("reused"):
+        render_reused(res, key)
     kind = res.get("kind")
     if kind == "agent":
         render_agent(res, key)
@@ -407,9 +455,15 @@ if question:
     with st.chat_message("user"):
         st.markdown(question)
     with st.chat_message("assistant"):
-        use_agent = GEMINI_KEY and (mode == "🤖 에이전트" or (mode == "자동" and len(companies_in(question)) >= 2))
+        use_agent = bool(GEMINI_KEY and (mode == "🤖 에이전트" or (mode == "자동" and len(companies_in(question)) >= 2)))
+        akey = answer_key(question, use_agent)
+        hit = None if st.session_state.pop("force_fresh", False) else recent_answer(akey)
         result = None
-        if use_agent:
+        if hit:
+            saved_at, saved = hit
+            mins = max(1, int((time.time() - saved_at) // 60))
+            result = {**saved, "reused": {"minutes": mins, "at": datetime.fromtimestamp(saved_at, KST).strftime("%m/%d %H:%M")}}
+        elif use_agent:
             ares = run_agent(question)
             if ares["mode"] == "agent":
                 result = {"kind": "agent", **ares}
@@ -419,6 +473,8 @@ if question:
             if use_agent:
                 result["agent_fail"] = {"reason": ares.get("reason", ""), "trace": ares.get("trace", [])}
         result["question"] = question
+        if not hit and reusable(result):
+            _answer_store()[akey] = (time.time(), {k: v for k, v in result.items() if k != "reused"})
         render(result, key=str(len(st.session_state["ai_messages"])))
     st.session_state["ai_messages"].append({"role": "assistant", "result": result})
 

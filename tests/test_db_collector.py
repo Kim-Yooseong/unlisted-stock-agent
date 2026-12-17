@@ -99,3 +99,11 @@ def test_recent_for_queries_many_companies_once(monkeypatch):
     out = dbmod.DB("https://a.supabase.co", "sb_publishable_x").recent_for(["00000001", "00000002"], 7)
     assert out == [{"rcept_no": "1"}] and len(calls) == 1
     assert calls[0]["corp_code"] == "in.(00000001,00000002)" and calls[0]["rcept_dt"].startswith("gte.")
+
+
+def test_html_error_page_is_summarized():
+    import db
+    page = "<!DOCTYPE html><html><head><title>example.supabase.co | 526: Invalid SSL certificate</title></head>" + "x" * 5000
+    msg = db._brief(page)
+    assert msg.startswith("HTML 오류 페이지") and "526" in msg and len(msg) < 120
+    assert db._brief('{"message":"bad"}') == '{"message":"bad"}'

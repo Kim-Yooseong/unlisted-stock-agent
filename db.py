@@ -8,11 +8,20 @@ Supabase(데이터베이스) 연결 · 수집 → 적재 → 조회 구조의 '�
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta, timezone
 
 import requests
 
 TIMEOUT = 10  # 초
+
+
+def _brief(text: str) -> str:
+    """오류 응답 요약: Cloudflare 같은 HTML 오류 페이지는 통째로 기록하지 않고 제목만 남김"""
+    if "<html" in text[:500].lower():
+        m = re.search(r"<title>(.*?)</title>", text, re.S | re.I)
+        return f"HTML 오류 페이지 ({m.group(1).strip()[:80] if m else '제목 없음'})"
+    return text[:200]
 
 
 class DBError(Exception):
@@ -42,7 +51,7 @@ class DB:
         except requests.RequestException as e:
             raise DBError(f"DB에 연결하지 못했어요 ({type(e).__name__})") from e
         if r.status_code != 200:
-            raise DBError(f"DB 조회 오류 {r.status_code}: {r.text[:200]}")
+            raise DBError(f"DB 조회 오류 {r.status_code}: {_brief(r.text)}")
         return r.json()
 
     def insert(self, table: str, rows: list[dict] | dict, upsert_on: str | None = None,
@@ -60,7 +69,7 @@ class DB:
         except requests.RequestException as e:
             raise DBError(f"DB에 연결하지 못했어요 ({type(e).__name__})") from e
         if r.status_code not in (200, 201, 204):
-            raise DBError(f"DB 저장 오류 {r.status_code}: {r.text[:300]}")
+            raise DBError(f"DB 저장 오류 {r.status_code}: {_brief(r.text)}")
         return r.json() if returning and r.text else []
 
     def update(self, table: str, match: dict, values: dict) -> None:
@@ -71,7 +80,7 @@ class DB:
         except requests.RequestException as e:
             raise DBError(f"DB에 연결하지 못했어요 ({type(e).__name__})") from e
         if r.status_code not in (200, 204):
-            raise DBError(f"DB 수정 오류 {r.status_code}: {r.text[:200]}")
+            raise DBError(f"DB 수정 오류 {r.status_code}: {_brief(r.text)}")
 
     # ----- 앱(조회)용 -----
     def company(self, corp_code: str) -> tuple[dict, str] | None:
