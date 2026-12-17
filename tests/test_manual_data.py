@@ -55,3 +55,17 @@ def test_round_trip_and_format():
     assert errors == [] and ok[0]["기업"] == "A"
     assert md.fmt_value("269000", "원") == "269,000원"
     assert md.fmt_value("456.7", "억원") == "456.7억원"
+
+
+def test_price_reference_file():
+    """12/17 가격 참고: 숫자 가격은 원 단위로, 조회제한은 그대로, 차이는 숫자가 둘 이상일 때만"""
+    prices = md.load_prices()
+    assert prices, "data/price_manual.csv를 읽지 못했어요"
+    kurly = prices["컬리"]
+    assert md.price_text(kurly[0]) == "Npay 비상장 체결평균가 21,700원"
+    assert "3.7%" in md.price_gap(kurly)
+    assert md.price_gap(prices["비바리퍼블리카"]) == ""
+    assert "가격 조회제한" in md.price_text(prices["무신사"][1])
+    for rows in prices.values():
+        for r in rows:
+            assert r["확인시각"][:10] and r["출처URL"].startswith("https://")

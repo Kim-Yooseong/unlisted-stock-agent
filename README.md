@@ -79,7 +79,7 @@
 ```
 - 브리핑 문장은 **DART가 돌려준 공시 제목과 날짜로만** 만들어서 사실과 다른 내용이 나오지 않습니다(환각 방지).
 - DART에 없는 기업을 입력하면 "권유받은 기업이 DART에도 없다면 주의" 안내를 보여줍니다.
-- 테스트: `python -m pytest tests -v` (가짜 DART·Gemini·DB 응답으로 전체 흐름 검증, 108개 통과)
+- 테스트: `python -m pytest tests -v` (가짜 DART·Gemini·DB 응답으로 전체 흐름 검증, 109개 통과)
 
 ## AI 브리핑 동작 방식 (AI와 사실의 역할 분리)
 ```
@@ -182,7 +182,7 @@ faq.py            # 투자 가이드·리스크 FAQ 검색 (data/guide_faq.csv)
 tax.py            # 비상장주식 세금 참고 계산기 (2026년 세법 기준)
 utils.py          # 공통 기능 (플랫폼 목록, 면책 문구, API 키, 조회 결과 저장)
 pages/            # 메뉴별 화면
-data/             # stocks.csv(종목 15개) · market_manual.csv(거래 순위) · guide_faq.csv(가이드 FAQ) · DART 기업 목록·저장 데이터
+data/             # stocks.csv(종목 15개) · market_manual.csv(거래 순위) · price_manual.csv(플랫폼별 가격 참고) · guide_faq.csv(가이드 FAQ) · DART 기업 목록·저장 데이터
 tools/            # 평가 도구 (eval_ai.py 정확성 평가표, stress_validator.py 검증기 스트레스 테스트) · DB 설계
 tests/            # 자동 테스트
 .streamlit/       # API 키 설정 예시 (실제 키 파일은 GitHub에 올리지 않음)

@@ -6,6 +6,8 @@ from urllib.parse import quote
 
 import streamlit as st
 
+import manual_data
+
 from utils import PLATFORMS, WATCH_DAYS, freshness_badge, load_csv, show_disclaimer, watch_recent, why_faq
 
 st.title("🗂️ 종목 카드")
@@ -13,6 +15,7 @@ st.caption("최근 상장 절차를 밟거나 투자 유치·장외 거래로 �
            "뉴스를 바탕으로 정리했고, 카드마다 출처와 확인일을 적었어요. 투자 추천이 아닙니다.")
 
 stocks = load_csv("stocks.csv").fillna("")
+PRICES = manual_data.load_prices()
 PLATFORM_URL = {p["name"]: p["url"] for p in PLATFORMS}
 GROUP_ICON = {"상장 절차 진행": "🚀", "상장 준비(Pre-IPO)": "🌱", "장외 거래 인기": "🔥"}
 
@@ -56,6 +59,14 @@ for pair in rows:
             st.markdown(f"🏦 거래 플랫폼: {platform_text(s)}")
             if s.get("플랫폼비고"):
                 st.caption(f"ℹ️ {s['플랫폼비고']}")
+            prices = PRICES.get(s["기업"], [])
+            if prices:
+                # 12/17: 미국 Forge처럼 플랫폼별 가격을 나란히 (사람이 화면을 보고 옮긴 값, 실제 체결 보장 아님)
+                checked = prices[0]["확인시각"]
+                st.markdown("💰 가격 참고: " + " · ".join(manual_data.price_text(r) for r in prices))
+                gap = manual_data.price_gap(prices)
+                st.caption(f"✋ {checked} 화면 기준 · {freshness_badge(checked[:10])} · 실제로 이 가격에 거래된다는 보장은 없어요"
+                           + (f" · {gap}" if gap else ""))
             if s.get("주권구분") == "통일 주권":
                 st.markdown("🔐 주권: **통일 주권** · 증권사 계좌로 장외 거래할 수 있는 형태예요")
             elif s.get("주권구분") == "비통일 주권":

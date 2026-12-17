@@ -24,6 +24,15 @@ with st.container(border=True):
     )
     st.caption("💡 해외 규제기관의 경험칙: 이런 고위험 투자에는 **전체 자산의 10% 넘게 넣지 않는 것**이 좋아요. "
                "· 참고: 영국 금융감독청(FCA) 고위험 투자 위험 요약 규정, 일본증권업협회 주주 커뮤니티 위험 안내, 금융감독원 소비자경보")
+    # 영국 FCA 'Warning List'(무인가 업체 목록)처럼, 권유한 곳이 정식 업체인지 직접 확인하는 공식 도구로 연결
+    st.markdown("**권유받았다면 공식 도구로 먼저 확인하세요**")
+    l1, l2, l3 = st.columns(3)
+    l1.link_button("🔍 파인 · 제도권 금융회사 조회 ↗", "https://fine.fss.or.kr", use_container_width=True)
+    l2.link_button("📑 DART · 회사 공시 확인 ↗", "https://dart.fss.or.kr", use_container_width=True)
+    l3.link_button("☎️ 금융감독원 · 상담·신고 1332 ↗", "https://www.fss.or.kr", use_container_width=True)
+    # 호주 ASIC처럼 '읽고 이해했다'는 확인 (투자를 막지는 않고, 스스로 한 번 더 생각하게 함)
+    if st.checkbox("위 5가지 위험을 읽고 이해했어요", key="risk_ack"):
+        st.success("좋아요. 투자는 잃어도 괜찮은 돈으로, 한 회사에 몰지 말고 나눠서 하세요.")
     st.page_link("pages/guide.py", label="📚 투자 가이드에서 자세히 보기 →")
 
 faqs = [f for f in load_faq() if f["페이지"] == "risk"]

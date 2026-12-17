@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import io
 from datetime import date, datetime
+from pathlib import Path
 
 COLUMNS = ["플랫폼", "순위", "기업", "지표", "값", "단위", "출처", "출처URL", "확인일", "확인방법"]
 PLATFORMS = ["K-OTC", "Npay 비상장", "서울거래 비상장"]
@@ -115,3 +116,38 @@ def fmt_value(value, unit: str) -> str:
     except ValueError:
         return f"{value}{unit}"
     return (f"{v:,.0f}" if v.is_integer() else f"{v:,.1f}") + unit
+
+
+# ----- 플랫폼별 가격 참고 (12/17, 미국 Forge의 가격 투명성 참고) -----
+# 사람이 플랫폼 화면을 보고 옮긴 값. 실제로 그 가격에 거래된다는 보장이 없고, 매일 바뀜
+PRICE_CSV = Path(__file__).resolve().parent / "data" / "price_manual.csv"
+
+
+def load_prices(path=PRICE_CSV) -> dict[str, list[dict]]:
+    """기업 → [{플랫폼, 가격종류, 가격, 확인시각, ...}]"""
+    out: dict[str, list[dict]] = {}
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            for r in csv.DictReader(f):
+                out.setdefault(r["기업"], []).append(r)
+    except OSError:
+        pass
+    return out
+
+
+def price_text(row: dict) -> str:
+    """'Npay 비상장 체결평균가 21,700원' / '서울거래 비상장 가격 조회제한'"""
+    v = row.get("가격", "").strip()
+    if v.isdigit():
+        return f"{row['플랫폼']} {row['가격종류']} {int(v):,}원"
+    return f"{row['플랫폼']} {v}"
+
+
+def price_gap(rows: list[dict]) -> str:
+    """숫자 가격이 둘 이상이면 플랫폼 간 차이(%)를 한 줄로"""
+    nums = [(r["플랫폼"], int(r["가격"])) for r in rows if r.get("가격", "").strip().isdigit()]
+    if len(nums) < 2:
+        return ""
+    lo, hi = min(nums, key=lambda x: x[1]), max(nums, key=lambda x: x[1])
+    pct = (hi[1] - lo[1]) / lo[1] * 100
+    return f"플랫폼 사이 가격 차이 {pct:.1f}% (같은 회사라도 플랫폼·시점마다 값이 달라요)"
