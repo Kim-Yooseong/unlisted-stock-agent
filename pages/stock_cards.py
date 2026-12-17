@@ -1,5 +1,5 @@
 """
-종목 카드 - 주목 비상장 기업 14곳 (data/stocks.csv)
+종목 카드 - 주목 비상장 기업 15곳 (data/stocks.csv)
 각 카드에서 'DART 공시 브리핑 보기'를 누르면 실제 DART 공시를 확인할 수 있습니다.
 """
 import streamlit as st

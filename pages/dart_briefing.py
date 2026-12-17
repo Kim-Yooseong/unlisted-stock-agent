@@ -10,7 +10,7 @@ import dart
 from utils import (is_new, NEW_DAYS, request_and_wait, show_source, fetch_financials, render_financials, render_checklist, stock_context, cached_corp_codes, known_corp_codes, fetch_company, fetch_disclosures,
                    get_secret, show_disclaimer)
 
-NO_SNAPSHOT_MSG = "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 14개 기업과 컬리는 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."
+NO_SNAPSHOT_MSG = "이 기업은 저장된 DART 데이터도 없어요. 종목 카드의 15개 기업은 실시간 연결이 안 될 때도 저장 데이터로 볼 수 있어요."
 
 st.title("🔎 공시 브리핑")
 st.caption("기업 이름을 입력하면 금융감독원 전자공시(DART)의 최근 공시를 찾아 핵심만 정리해 드려요. "

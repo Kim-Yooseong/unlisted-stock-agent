@@ -125,11 +125,11 @@ def test_gemini_step_drops_thinking_config_if_model_rejects_it(monkeypatch):
 
 def test_platform_info_uses_market_rank_when_no_stock_card():
     tb = toolbox()
-    tb.search = lambda n: [{"corp_code": "00000009", "corp_name": "주식회사 컬리"}]
-    tb.company = lambda c: {"corp_name": "주식회사 컬리"}
+    tb.search = lambda n: [{"corp_code": "00000009", "corp_name": "주식회사 셀메드"}]
+    tb.company = lambda c: {"corp_name": "주식회사 셀메드"}
     tb.stock = lambda c, n: (None, [])
     run = agent.AgentRun(tb)
-    run.call("search_company", {"name": "컬리"})
+    run.call("search_company", {"name": "셀메드"})
     out = run.call("get_platform_info", {"corp_code": "00000009"})
     titles = " ".join(e["title"] for e in out["evidence"])
-    assert "Npay 비상장" in titles and "6위" in titles and "확인하지 않았음" not in titles
+    assert "Npay 비상장" in titles and "9위" in titles and "확인하지 않았음" not in titles

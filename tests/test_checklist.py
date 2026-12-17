@@ -83,9 +83,13 @@ def test_market_rank_used_when_no_stock_card(tmp_path):
     assert checklist.market_rows("주식회사 컬리", str(p))[0]["순위"] == "6"
     assert checklist.market_rows("(주)컬리", str(p))
     assert not checklist.market_rows("무신사", str(p))
-    item = next(i for i in checklist.build_checklist(None, _briefing([]), "최근 1년", corp_name="주식회사 컬리")
+    # 실제 시장 현황 표: 종목 카드는 없지만 Npay 순위에 있는 기업 (12/17 셀메드 9위, 일반 종목)
+    item = next(i for i in checklist.build_checklist(None, _briefing([]), "최근 1년", corp_name="셀메드")
                 if i["topic"] == "장외 구매")
-    assert item["status"] == "ok" and "Npay 비상장" in item["text"] and "6위" in item["text"]
+    assert item["status"] == "ok" and "Npay 비상장" in item["text"] and "9위" in item["text"]
+    pro = next(i for i in checklist.build_checklist(None, _briefing([]), "최근 1년", corp_name="싸이버로지텍")
+               if i["topic"] == "장외 구매")
+    assert pro["status"] == "warn" and "전문투자자" in pro["text"]
     unknown = next(i for i in checklist.build_checklist(None, _briefing([]), "최근 1년", corp_name="없는회사")
                    if i["topic"] == "장외 구매")
     assert unknown["status"] == "info"

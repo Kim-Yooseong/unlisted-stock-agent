@@ -116,8 +116,8 @@ with right:
             picks = stocks.groupby("그룹", sort=False).head(2).head(5)
             for _, row in picks.iterrows():
                 st.markdown(f"**{row['기업']}** · {row['섹터']} · {row['단계']}")
-            st.caption(f"총 {len(stocks)}개 기업 · 언론 보도 기준 · 투자 추천이 아닙니다.")
-            st.page_link("pages/stock_cards.py", label="종목 카드 14개 보기 →")
+            st.caption(f"총 {len(stocks)}개 기업 · 언론 보도·플랫폼 직접 확인 기준 · 투자 추천이 아닙니다.")
+            st.page_link("pages/stock_cards.py", label=f"종목 카드 {len(stocks)}개 보기 →")
 
 # ④-2 관심 기업 새 공시 (수집기가 적재한 DB에서 한 번에 조회)
 render_watch_recent()
