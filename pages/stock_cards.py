@@ -2,6 +2,7 @@
 종목 카드 - 주목 비상장 기업 15곳 (data/stocks.csv)
 각 카드에서 'DART 공시 브리핑 보기'를 누르면 실제 DART 공시를 확인할 수 있습니다.
 """
+import importlib
 from urllib.parse import quote
 
 import streamlit as st
@@ -15,6 +16,9 @@ st.caption("최근 상장 절차를 밟거나 투자 유치·장외 거래로 �
            "뉴스를 바탕으로 정리했고, 카드마다 출처와 확인일을 적었어요. 투자 추천이 아닙니다.")
 
 stocks = load_csv("stocks.csv").fillna("")
+# 12/17: 배포 서버가 예전 manual_data 모듈을 메모리에 들고 있으면 새 함수가 없어 오류 → 그때만 다시 불러옴
+if not hasattr(manual_data, "load_prices"):
+    importlib.reload(manual_data)
 PRICES = manual_data.load_prices()
 PLATFORM_URL = {p["name"]: p["url"] for p in PLATFORMS}
 GROUP_ICON = {"상장 절차 진행": "🚀", "상장 준비(Pre-IPO)": "🌱", "장외 거래 인기": "🔥"}
