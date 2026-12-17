@@ -14,7 +14,8 @@ from utils import (render_watch_recent, PLATFORMS, fetch_offerings, freshness_ba
 DART_KEY = get_secret("DART_API_KEY")
 
 st.title("📈 비상장 주식투자 도움 에이전트")
-st.caption("출처가 확실한 자료로 비상장 기업 정보를 브리핑해 드립니다.")
+st.caption("흩어져 있는 공시(DART)·거래 플랫폼·공식 기관 정보를 한곳에 모아, 출처와 함께 브리핑해 드려요. "
+           "거래는 각 플랫폼에서, 판단에 필요한 정보는 여기서.")
 
 # 핵심 기능 바로가기 (12/16: 첫 화면에서 새 기능이 보이지 않던 점 보완)
 q1, q2, q3 = st.columns(3)

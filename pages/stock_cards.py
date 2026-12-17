@@ -2,6 +2,8 @@
 종목 카드 - 주목 비상장 기업 15곳 (data/stocks.csv)
 각 카드에서 'DART 공시 브리핑 보기'를 누르면 실제 DART 공시를 확인할 수 있습니다.
 """
+from urllib.parse import quote
+
 import streamlit as st
 
 from utils import PLATFORMS, WATCH_DAYS, freshness_badge, load_csv, show_disclaimer, watch_recent, why_faq
@@ -72,9 +74,13 @@ for pair in rows:
                             f"[{latest.get('report_nm', '').strip()}](https://dart.fss.or.kr/dsaf001/main.do?rcpNo={latest.get('rcept_no', '')}) "
                             f"({dt[4:6]}/{dt[6:]})")
             st.caption(f"🔔 새 공시 휴대폰 알림: DART 앱 → My공시설정에 '{s['DART검색어']}' 등록")
-            if st.button("🔎 DART 공시 브리핑 보기", key=f"dart_{s['기업']}", use_container_width=True):
+            b1, b2 = st.columns(2)
+            if b1.button("🔎 DART 공시 브리핑", key=f"dart_{s['기업']}", use_container_width=True):
                 st.session_state["pending_company"] = s["DART검색어"]
                 st.switch_page("pages/dart_briefing.py")
+            # 12/17: 기업별 최신 뉴스 — 기사를 수집하지 않고 네이버 뉴스 최신순 검색으로 연결
+            b2.link_button("📰 최신 뉴스 ↗", f"https://search.naver.com/search.naver?where=news&sort=1&query={quote(s['기업'])}",
+                           use_container_width=True)
 
 st.info("💡 비상장 기업 중 **통일주권**을 발행한 곳만 증권사 계좌로 사고팔 수 있어요. "
         "거래 플랫폼이 비어 있는 기업은 각 플랫폼에서 직접 검색해 등록 여부를 확인해 주세요.")

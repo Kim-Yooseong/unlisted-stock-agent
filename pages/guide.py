@@ -43,4 +43,31 @@ st.dataframe(
     hide_index=True, use_container_width=True,
 )
 
+# ----- 더 알아보기: 플랫폼·공식 안내 바로가기 (12/17) -----
+# 다른 서비스의 글은 옮기지 않고(저작권·약관) 링크로 연결. 공통 내용은 위 FAQ에 공식 출처로 직접 작성
+st.subheader("🔗 더 알아보기 · 플랫폼과 공식 기관 안내")
+st.caption("플랫폼마다 다른 절차(계좌·수수료·이벤트)는 각 플랫폼 안내가 가장 정확해요. 새 창으로 열려요.")
+LINKS = [
+    ("🏛️ K-OTC", [
+        ("자주 묻는 질문", "https://www.k-otc.or.kr/public/board/faqList"),
+        ("투자자 유의사항", "https://www.k-otc.or.kr/public/rule/investorNotice"),
+        ("기업·기술 분석보고서", "https://www.k-otc.or.kr/public/invest/corpReport"),
+        ("참여 증권사", "https://www.k-otc.or.kr/public/rule/tradeComp"),
+    ]),
+    ("🔵 서울거래 비상장", [
+        ("자주 묻는 질문", "https://www.seoulexchange.kr/boards/faq/"),
+        ("비상장 기업 백과사전 (노션)", "https://seoulex.notion.site/by-33d75704424e4087988f1d06fe62b626"),
+        ("투자자 안내 사항", "https://www.seoulexchange.kr/info/invest"),
+    ]),
+    ("🟢 Npay 비상장", [
+        ("첫 화면 (자주하는 질문·공지사항 메뉴)", "https://ustock.naver.com"),
+    ]),
+]
+for title, items in LINKS:
+    st.markdown(f"**{title}**")
+    cols = st.columns(len(items))
+    for col, (label, url) in zip(cols, items):
+        col.link_button(f"{label} ↗", url, use_container_width=True)
+st.caption("K-OTC 기업·기술 분석보고서는 금융투자협회가 공개하는 기업 분석 자료라, 종목 카드에 없는 기업을 살펴볼 때 도움이 돼요.")
+
 show_disclaimer()
