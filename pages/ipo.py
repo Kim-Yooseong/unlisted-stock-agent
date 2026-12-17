@@ -52,6 +52,18 @@ st.dataframe(
     hide_index=True, use_container_width=True,
     column_config={"출처URL": st.column_config.LinkColumn("출처", display_text="기사 ↗")},
 )
-st.caption("언론 보도 기준(확인일 2026-11-29)이며, 일정은 회사 사정에 따라 바뀔 수 있어요.")
+dates = sorted(d for d in pipeline["확인일"] if d)
+st.caption(f"언론 보도 기준(확인일 {dates[0]}~{dates[-1]})이며, 일정은 회사 사정에 따라 바뀔 수 있어요." if dates
+           else "언론 보도 기준이며, 일정은 회사 사정에 따라 바뀔 수 있어요.")
+
+# ----- 3) 공모주 청약 캘린더 바로가기 (12/17) -----
+# 청약일은 매일 바뀌고, 플랫폼 이용약관상 자동 수집하지 않는 원칙이라 내용을 옮기지 않고 링크만 둠
+st.subheader("🗓️ 공모주 청약 캘린더 바로가기")
+st.caption("청약 날짜·공모가는 매일 바뀌어서 이 서비스에 옮겨 적지 않고, 거래 플랫폼의 캘린더로 연결해요. (새 창)")
+c1, c2 = st.columns(2)
+c1.link_button("🔵 서울거래 비상장 · IPO 일정 ↗", "https://www.seoulexchange.kr/stocks/ipo/schedule/", use_container_width=True)
+c2.link_button("🟢 Npay 비상장 · 공모주 IPO 캘린더 ↗", "https://ustock.naver.com", use_container_width=True)
+st.caption("Npay 비상장은 첫 화면 위쪽 '공모주 IPO 캘린더' 메뉴에서 볼 수 있어요. "
+           "공식 청약 공고는 각 기업의 증권신고서(위 표의 DART 링크)가 기준이에요.")
 
 show_disclaimer()
