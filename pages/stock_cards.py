@@ -17,11 +17,20 @@ st.caption("최근 상장 절차를 밟거나 투자 유치·장외 거래로 �
 
 stocks = load_csv("stocks.csv").fillna("")
 # 12/17: 배포 서버가 예전 manual_data 모듈을 메모리에 들고 있으면 새 함수가 없어 오류 → 그때만 다시 불러옴
-if not hasattr(manual_data, "load_prices"):
+if not hasattr(manual_data, "other_ranked_companies"):
     importlib.reload(manual_data)
 PRICES = manual_data.load_prices()
 PLATFORM_URL = {p["name"]: p["url"] for p in PLATFORMS}
 GROUP_ICON = {"상장 절차 진행": "🚀", "상장 준비(Pre-IPO)": "🌱", "장외 거래 인기": "🔥"}
+
+# 12/17 '기업이 너무 적다' 피드백: 검증 카드가 적은 이유를 밝히고, 다른 기업으로 가는 길을 바로 제공
+st.markdown(f"**검증 카드 {len(stocks)}곳** · 카드마다 사람이 출처·확인일·거래 가능 여부를 직접 확인해 만들어서 수가 적어요. "
+            "아래쪽 **📋 순위·가격 화면에 오른 다른 기업**과, 아래 검색으로 DART에 등록된 **모든 기업**을 볼 수 있어요.")
+q1, q2 = st.columns([4, 1], vertical_alignment="bottom")
+other = q1.text_input("찾는 기업이 없나요?", placeholder="기업 이름 (예: 빗썸, SK에코플랜트, 티맥스소프트)")
+if q2.button("🔎 공시 브리핑", use_container_width=True, disabled=not other.strip()):
+    st.session_state["pending_company"] = other.strip()
+    st.switch_page("pages/dart_briefing.py")
 
 # ----- 필터 -----
 f1, f2 = st.columns([3, 2])
@@ -95,6 +104,26 @@ for pair in rows:
                 st.switch_page("pages/dart_briefing.py")
             # 12/17: 기업별 최신 뉴스 — 기사를 수집하지 않고 네이버 뉴스 최신순 검색으로 연결
             b2.link_button("📰 최신 뉴스 ↗", f"https://search.naver.com/search.naver?where=news&sort=1&query={quote(s['기업'])}",
+                           use_container_width=True)
+
+# ----- 간이 카드: 시장 현황·가격 화면에 오른 다른 기업 (12/17) -----
+# 직접 확인한 순위·가격 데이터만 모아 보여 줌. 회사 소개는 지어내지 않고 공시 브리핑·뉴스로 연결
+others = manual_data.other_ranked_companies(set(stocks["기업"]), PRICES)
+if others:
+    st.subheader(f"📋 순위·가격 화면에 오른 다른 기업 ({len(others)}곳)")
+    st.caption("시장 현황에서 직접 확인한 거래 순위·가격에 나온 기업이에요. 검증 카드처럼 회사 소개를 정리하지 않았으니, "
+               "공시 브리핑과 뉴스로 확인하세요. 순위는 많이 거래된 순서일 뿐 추천이 아니에요.")
+    grid = st.columns(3)
+    for i, (name, info) in enumerate(others.items()):
+        with grid[i % 3].container(border=True):
+            st.markdown(f"**{name}**" + (" `전문종목`" if info["pro"] else ""))
+            st.caption(" · ".join(info["lines"]))
+            st.caption(f"✋ 직접 확인 · {freshness_badge(info['checked'])}")
+            c1, c2 = st.columns(2)
+            if c1.button("🔎 공시", key=f"o_dart_{name}", use_container_width=True):
+                st.session_state["pending_company"] = name
+                st.switch_page("pages/dart_briefing.py")
+            c2.link_button("📰 뉴스 ↗", f"https://search.naver.com/search.naver?where=news&sort=1&query={quote(name)}",
                            use_container_width=True)
 
 st.info("💡 비상장 기업 중 **통일주권**을 발행한 곳만 증권사 계좌로 사고팔 수 있어요. "

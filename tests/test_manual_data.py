@@ -69,3 +69,14 @@ def test_price_reference_file():
     for rows in prices.values():
         for r in rows:
             assert r["확인시각"][:10] and r["출처URL"].startswith("https://")
+
+
+def test_other_ranked_companies_excludes_cards():
+    """12/17 간이 카드: 종목 카드에 없는 순위 기업만, 전문종목 표시, 가격 붙이기"""
+    import csv
+    root = Path(__file__).resolve().parent.parent
+    cards = {r["기업"] for r in csv.DictReader(open(root / "data" / "stocks.csv", encoding="utf-8"))}
+    others = md.other_ranked_companies(cards, md.load_prices())
+    assert others and not (set(others) & cards)
+    assert others["싸이버로지텍"]["pro"] is True
+    assert any("425원" in line for line in others["에스엠랩"]["lines"])

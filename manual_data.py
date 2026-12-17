@@ -151,3 +151,39 @@ def price_gap(rows: list[dict]) -> str:
     lo, hi = min(nums, key=lambda x: x[1]), max(nums, key=lambda x: x[1])
     pct = (hi[1] - lo[1]) / lo[1] * 100
     return f"플랫폼 사이 가격 차이 {pct:.1f}% (같은 회사라도 플랫폼·시점마다 값이 달라요)"
+
+
+# ----- 검증 카드 밖의 순위·가격 기업 (12/17, 종목 카드 '간이 카드') -----
+MARKET_CSV = Path(__file__).resolve().parent / "data" / "market_manual.csv"
+
+
+def other_ranked_companies(card_names: set[str], prices: dict | None = None, path=MARKET_CSV) -> dict[str, dict]:
+    """시장 현황(직접 확인한 순위)·가격 참고에 나오지만 종목 카드에 없는 기업 → {이름: {lines, pro, checked}}"""
+    out: dict[str, dict] = {}
+
+    def slot(name):
+        return out.setdefault(name, {"lines": [], "pro": False, "checked": ""})
+
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+    except OSError:
+        rows = []
+    for r in rows:
+        name = r.get("기업", "").strip()
+        if not name or name in card_names:
+            continue
+        info = slot(name)
+        metric = r.get("지표", "").split(" (")[0]
+        value = r.get("값", "")
+        extra = f" {value}{r.get('단위', '')}" if r.get("단위") else ""
+        info["lines"].append(f"{r['플랫폼']} {metric} {r['순위']}위{extra}")
+        info["pro"] |= ("전문" in value) or ("조회제한" in value)
+        info["checked"] = max(info["checked"], r.get("확인일", ""))
+    for name, plist in (prices or {}).items():
+        if name in card_names or name not in out:
+            continue
+        for p in plist:
+            if p.get("가격", "").strip().isdigit():
+                out[name]["lines"].append(price_text(p))
+    return out
