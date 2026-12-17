@@ -83,7 +83,7 @@ with left:
                 st.markdown(f"**{dart.fmt_date(d.get('rcept_dt', ''))}** · [{d.get('corp_name', '')}]({url}) — {market}")
             st.caption({"live": "🟢 DART 자동 조회", "db": f"🔵 DART 수집 데이터 ({src.get('collected', '')} 수집)"}.get(
                 src["type"], f"🟡 저장된 DART 데이터 ({src.get('created', '')} 기준)")
-                       + f" · 총 {len(offerings)}건")
+                       + (f" · {min(4, len(offerings))}건 표시 / 총 {len(offerings)}건" if len(offerings) > 4 else f" · 총 {len(offerings)}건"))
         else:
             st.markdown("#### 🚀 상장 예비심사 청구 기업")
             ipo = load_csv("stocks.csv")

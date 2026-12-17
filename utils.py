@@ -283,7 +283,7 @@ def render_watch_recent(limit: int = 8):
             name = names.get(d.get("corp_code", ""), d.get("corp_name", ""))
             st.markdown(f"{badge}**{dart.fmt_date(d.get('rcept_dt', ''))}** · **{name}** · "
                         f"[{d.get('report_nm', '').strip()}]({url})  \n<span style='font-size:.85em;opacity:.75'>"
-                        f"{icon} {cat} — {note}</span>", unsafe_allow_html=True)
+                        f"{icon} {cat}" + (f" — {note}" if note else " — 투자 판단에 직접 영향이 적은 일반 공시예요") + "</span>", unsafe_allow_html=True)
         if len(items) > limit:
             st.caption(f"외 {len(items) - limit}건은 종목 카드나 공시 브리핑에서 확인하세요.")
         st.caption(f"{label} · 🆕 = 최근 {NEW_DAYS}일 · 휴대폰 푸시 알림은 금융감독원 DART 앱 'My공시설정'에 관심 기업을 등록하면 받을 수 있어요 (최대 20개사).")
