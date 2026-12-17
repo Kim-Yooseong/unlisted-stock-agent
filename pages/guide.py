@@ -56,5 +56,7 @@ for p in [x for x in PLATFORMS if x.get("menus")]:
             c1.link_button(f"{label} ↗", url, use_container_width=True)
             c2.caption(where)
 st.caption("Npay 비상장은 메뉴별 주소가 따로 없어 첫 화면으로 연결돼요. 위쪽 메뉴에서 골라 주세요.")
+st.warning("⚠️ 38커뮤니케이션의 '팝니다·삽니다' 매매 게시판과 추천종목 게시판은 개인 간 직거래·권유가 오가는 곳이라 추천하지 않아요. "
+           "증권사 계좌를 거치지 않는 직거래는 돈을 보내고 주식을 못 받는 피해가 생길 수 있어요.")
 
 show_disclaimer()

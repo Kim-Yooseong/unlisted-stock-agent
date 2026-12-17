@@ -60,9 +60,10 @@ st.caption(f"언론 보도 기준(확인일 {dates[0]}~{dates[-1]})이며, 일�
 # 청약일은 매일 바뀌고, 플랫폼 이용약관상 자동 수집하지 않는 원칙이라 내용을 옮기지 않고 링크만 둠
 st.subheader("🗓️ 공모주 청약 캘린더 바로가기")
 st.caption("청약 날짜·공모가는 매일 바뀌어서 이 서비스에 옮겨 적지 않고, 거래 플랫폼의 캘린더로 연결해요. (새 창)")
-c1, c2 = st.columns(2)
+c1, c2, c3 = st.columns(3)
 c1.link_button("🔵 서울거래 비상장 · IPO 일정 ↗", "https://www.seoulexchange.kr/stocks/ipo/schedule/", use_container_width=True)
 c2.link_button("🟢 Npay 비상장 · 공모주 IPO 캘린더 ↗", "https://ustock.naver.com", use_container_width=True)
+c3.link_button("📰 38커뮤니케이션 · 공모주 청약일정 ↗", "https://www.38.co.kr/html/fund/?o=k", use_container_width=True)
 st.caption("Npay 비상장은 첫 화면 위쪽 '공모주 IPO 캘린더' 메뉴에서 볼 수 있어요. "
            "공식 청약 공고는 각 기업의 증권신고서(위 표의 DART 링크)가 기준이에요.")
 

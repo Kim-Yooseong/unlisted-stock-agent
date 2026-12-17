@@ -70,6 +70,14 @@ PLATFORMS = [
         "badge_color": "#F1EFE8",
         "badge_text": "#444441",
         "url": "https://www.38.co.kr",
+        "menus": [
+            ("공모주 청약일정", "https://www.38.co.kr/html/fund/?o=k", "IPO 메뉴 · 청약일·공모가·주관사를 한 표로"),
+            ("수요예측 결과", "https://www.38.co.kr/html/fund/?o=r1", "IPO 메뉴 · 기관 경쟁률·의무보유 확약 비율"),
+            ("예비심사 청구·승인 종목", "https://www.38.co.kr/html/ipo/ipo.htm?key=2", "IPO 메뉴 · 거래소 상장 심사 중·통과 기업 목록"),
+            ("상장예정일", "https://www.38.co.kr/html/ipo/listed_plan.php", "IPO 메뉴 · 곧 상장하는 기업과 날짜"),
+            ("비상장주식 FAQ", "https://www.38.co.kr/html/board/?code=380047", "비상장 메뉴 · 장외 거래 기초 질문"),
+        ],
+        # 매매 게시판(팝니다·삽니다)·추천종목 게시판은 개인 간 직거래·권유 위험이 있어 추천하지 않음
     },
 ]
 
