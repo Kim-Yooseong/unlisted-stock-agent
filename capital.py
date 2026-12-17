@@ -24,7 +24,8 @@ def _num(text) -> int:
 
 def parse(item: dict) -> dict | None:
     """API 한 건 → 화면용 요약 (신주 수가 없으면 None)"""
-    new_shares = _num(item.get("nstk_ostk_cnt")) + _num(item.get("nstk_estk_cnt"))
+    common, other = _num(item.get("nstk_ostk_cnt")), _num(item.get("nstk_estk_cnt"))
+    new_shares = common + other
     if new_shares <= 0:
         return None
     before = _num(item.get("bfic_tisstk_ostk")) + _num(item.get("bfic_tisstk_estk"))
@@ -36,6 +37,7 @@ def parse(item: dict) -> dict | None:
         "url": f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={rcept}" if rcept else "",
         "method": str(item.get("ic_mthn", "")).strip(),
         "new_shares": new_shares,
+        "kind": "보통주" if not other else ("기타주식(우선주 등)" if not common else "보통주·기타주식"),
         "before_shares": before,
         "dilution_pct": round(new_shares / before * 100, 1) if before else None,
         "funds": funds,
@@ -58,11 +60,13 @@ def eok(won: int) -> str:
 
 def summary(p: dict, otc_price: tuple[str, int] | None = None) -> str:
     """'제3자배정증자 · 신주 120만 주(증자 전의 3.1%) · 조달 300억원 → 주당 약 25,000원'"""
-    parts = [p["method"] or "증자 방식 미기재", f"신주 {p['new_shares']:,}주"
+    parts = [p["method"] or "증자 방식 미기재", f"{p.get('kind', '신주')} {p['new_shares']:,}주"
              + (f"(증자 전 주식의 {p['dilution_pct']}%)" if p["dilution_pct"] is not None else "")]
     if p["total"]:
         parts.append(f"조달 {eok(p['total'])}" + (f" → 주당 약 {p['per_share']:,}원 (조달 금액 ÷ 신주 수)" if p["per_share"] else ""))
     line = " · ".join(parts)
+    if p.get("kind", "보통주") != "보통주" and p.get("per_share"):
+        return line + " · 우선주 등은 조건이 달라 보통주 장외 가격과 바로 비교하기 어려워요"
     if otc_price and p.get("per_share"):
         label, price = otc_price
         diff = (price - p["per_share"]) / p["per_share"] * 100
