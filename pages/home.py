@@ -8,7 +8,7 @@ import streamlit as st
 
 import dart
 import manual_data as md
-from utils import (render_watch_recent, PLATFORMS, fetch_offerings, freshness_badge, get_secret,
+from utils import (render_watch_recent, PLATFORMS, MENUS_CHECKED, fetch_offerings, freshness_badge, get_secret,
                    load_csv, show_disclaimer)
 
 DART_KEY = get_secret("DART_API_KEY")
@@ -47,22 +47,26 @@ if submitted and company_name.strip():
 st.subheader("거래·정보 플랫폼 바로가기")
 cols = st.columns(4)
 for col, p in zip(cols, PLATFORMS):
+    names = " · ".join(m[0] for m in p.get("menus", [])[:3])
+    menu_line = f"<div style='font-size:12px; margin-top:8px;'>⭐ 추천 메뉴: {names}</div>" if names else ""
     col.markdown(
         f"""
 <a href="{p['url']}" target="_blank" style="text-decoration:none; color:inherit;">
-  <div style="border:1px solid rgba(128,128,128,0.25); border-radius:12px; padding:16px; height:150px;">
+  <div style="border:1px solid rgba(128,128,128,0.25); border-radius:12px; padding:16px; height:190px;">
     <div style="font-size:28px;">{p['icon']}</div>
     <div style="font-weight:600; font-size:17px; margin:4px 0;">{p['name']} ↗</div>
     <span style="background:{p['badge_color']}; color:{p['badge_text']}; font-size:12px;
                  padding:2px 8px; border-radius:6px;">{p['badge']}</span>
     <div style="font-size:13px; opacity:0.75; margin-top:8px;">{p['desc']}</div>
+    {menu_line}
   </div>
 </a>
 """,
         unsafe_allow_html=True,
     )
 
-st.write("")
+st.caption(f"⭐ 추천 메뉴는 각 플랫폼에서 투자 판단에 도움이 되는 메뉴예요. 설명과 바로가기는 📚 투자 가이드 맨 아래에 있어요. "
+           f"(메뉴 위치 확인일 {MENUS_CHECKED})")
 
 # ③ IPO 일정 / ④ 주목 종목·거래 TOP 5
 left, right = st.columns(2)

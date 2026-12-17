@@ -5,7 +5,7 @@
 import streamlit as st
 
 import faq
-from utils import load_csv, load_faq, render_faq, show_disclaimer
+from utils import MENUS_CHECKED, PLATFORMS, load_csv, load_faq, render_faq, show_disclaimer
 
 st.title("📚 투자 가이드")
 st.caption("비상장주식을 사기 전에 꼭 알아야 할 것들을 질문과 답으로 정리했어요. "
@@ -43,31 +43,18 @@ st.dataframe(
     hide_index=True, use_container_width=True,
 )
 
-# ----- 더 알아보기: 플랫폼·공식 안내 바로가기 (12/17) -----
-# 다른 서비스의 글은 옮기지 않고(저작권·약관) 링크로 연결. 공통 내용은 위 FAQ에 공식 출처로 직접 작성
-st.subheader("🔗 더 알아보기 · 플랫폼과 공식 기관 안내")
-st.caption("플랫폼마다 다른 절차(계좌·수수료·이벤트)는 각 플랫폼 안내가 가장 정확해요. 새 창으로 열려요.")
-LINKS = [
-    ("🏛️ K-OTC", [
-        ("자주 묻는 질문", "https://www.k-otc.or.kr/public/board/faqList"),
-        ("투자자 유의사항", "https://www.k-otc.or.kr/public/rule/investorNotice"),
-        ("기업·기술 분석보고서", "https://www.k-otc.or.kr/public/invest/corpReport"),
-        ("참여 증권사", "https://www.k-otc.or.kr/public/rule/tradeComp"),
-    ]),
-    ("🔵 서울거래 비상장", [
-        ("자주 묻는 질문", "https://www.seoulexchange.kr/boards/faq/"),
-        ("비상장 기업 백과사전 (노션)", "https://seoulex.notion.site/by-33d75704424e4087988f1d06fe62b626"),
-        ("투자자 안내 사항", "https://www.seoulexchange.kr/info/invest"),
-    ]),
-    ("🟢 Npay 비상장", [
-        ("첫 화면 (자주하는 질문·공지사항 메뉴)", "https://ustock.naver.com"),
-    ]),
-]
-for title, items in LINKS:
-    st.markdown(f"**{title}**")
-    cols = st.columns(len(items))
-    for col, (label, url) in zip(cols, items):
-        col.link_button(f"{label} ↗", url, use_container_width=True)
-st.caption("K-OTC 기업·기술 분석보고서는 금융투자협회가 공개하는 기업 분석 자료라, 종목 카드에 없는 기업을 살펴볼 때 도움이 돼요.")
+# ----- 더 알아보기: 플랫폼별 추천 메뉴 (12/17) -----
+# 다른 서비스의 글은 옮기지 않고(저작권·약관) 어디에 무엇이 있는지 안내 + 링크. 공통 내용은 위 FAQ에 공식 출처로 직접 작성
+st.subheader("🔗 더 알아보기 · 플랫폼별 추천 메뉴")
+st.caption(f"이 서비스는 거래 플랫폼을 대신하지 않고, 판단에 필요한 정보를 모아 연결해요. 플랫폼마다 다른 절차(계좌·수수료·청약)는 "
+           f"각 플랫폼 안내가 가장 정확해요. 메뉴 위치는 {MENUS_CHECKED}에 직접 확인했어요. (새 창)")
+for p in [x for x in PLATFORMS if x.get("menus")]:
+    with st.container(border=True):
+        st.markdown(f"**{p['icon']} {p['name']}** · {p['badge']}")
+        for label, url, where in p["menus"]:
+            c1, c2 = st.columns([1, 2], vertical_alignment="center")
+            c1.link_button(f"{label} ↗", url, use_container_width=True)
+            c2.caption(where)
+st.caption("Npay 비상장은 메뉴별 주소가 따로 없어 첫 화면으로 연결돼요. 위쪽 메뉴에서 골라 주세요.")
 
 show_disclaimer()

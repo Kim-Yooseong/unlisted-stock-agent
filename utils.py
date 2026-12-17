@@ -22,7 +22,13 @@ PLATFORMS = [
         "badge": "사설 거래 플랫폼",
         "badge_color": "#E1F5EE",
         "badge_text": "#085041",
-        "url": "https://www.ustockplus.com",
+        "url": "https://ustock.naver.com",
+        # 12/17 직접 확인한 추천 메뉴: (이름, 링크, 어디에 있는지 · 무엇에 좋은지)
+        "menus": [
+            ("공모주 IPO 캘린더", "https://ustock.naver.com", "첫 화면 위쪽 메뉴 · 청약·상장 일정을 달력으로"),
+            ("자주하는 질문", "https://ustock.naver.com", "첫 화면 위쪽 메뉴 · 계좌·주문·입출금 등 이용 방법"),
+            ("공지사항", "https://ustock.naver.com", "첫 화면 위쪽 메뉴 · 거래 시간 변경·종목 거래 중단 같은 소식"),
+        ],
     },
     {
         "name": "서울거래 비상장",
@@ -32,6 +38,14 @@ PLATFORMS = [
         "badge_color": "#E1F5EE",
         "badge_text": "#085041",
         "url": "https://www.seoulexchange.kr",
+        "menus": [
+            ("IPO 일정", "https://www.seoulexchange.kr/stocks/ipo/schedule/", "위쪽 메뉴 · 공모주 청약·상장 일정"),
+            ("최신 뉴스", "https://www.seoulexchange.kr", "첫 화면 가운데 · 비상장 기업 뉴스를 날짜별로"),
+            ("기업 백과사전", "https://seoulex.notion.site/by-33d75704424e4087988f1d06fe62b626",
+             "첫 화면 아래 '투자 전 알아야 할 기업의 모든 것' → 노션 · 종목 카드에 없는 기업 찾아보기"),
+            ("자주 묻는 질문", "https://www.seoulexchange.kr/boards/faq/", "첫 화면 아래 · 계좌 연동·매수/매도·거래 이후"),
+            ("투자자 안내 사항", "https://www.seoulexchange.kr/info/invest", "일반기업부·전문기업부 구분, 세금 원천징수 안내"),
+        ],
     },
     {
         "name": "K-OTC",
@@ -41,6 +55,12 @@ PLATFORMS = [
         "badge_color": "#EEEDFE",
         "badge_text": "#3C3489",
         "url": "https://www.k-otc.or.kr",
+        "menus": [
+            ("투자자 유의사항", "https://www.k-otc.or.kr/public/rule/investorNotice", "제도/규정 메뉴 · 투자 전 꼭 알아야 할 위험"),
+            ("기업·기술 분석보고서", "https://www.k-otc.or.kr/public/invest/corpReport", "투자정보 메뉴 · 금융투자협회가 공개한 기업 분석 자료"),
+            ("자주 묻는 질문", "https://www.k-otc.or.kr/public/board/faqList", "참여마당 메뉴 · 매매 방법·거래 시간·세금"),
+            ("참여 증권사", "https://www.k-otc.or.kr/public/rule/tradeComp", "참여마당 메뉴 · 어느 증권사 앱에서 거래할 수 있는지"),
+        ],
     },
     {
         "name": "38커뮤니케이션",
@@ -52,6 +72,8 @@ PLATFORMS = [
         "url": "https://www.38.co.kr",
     },
 ]
+
+MENUS_CHECKED = "2026-12-17"   # 추천 메뉴 위치를 직접 확인한 날 (플랫폼 화면이 바뀌면 달라질 수 있음)
 
 DISCLAIMER = (
     "본 서비스의 정보는 투자 판단을 위한 참고 자료이며, 특정 종목의 매수·매도를 권유하지 않습니다. "
