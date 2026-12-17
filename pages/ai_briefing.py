@@ -312,7 +312,7 @@ def render_reused(res: dict, key: str):
     """최근 답을 다시 보여 줄 때: 언제 만든 답인지 밝히고, 새로 조사하는 버튼 제공"""
     info = res["reused"]
     c1, c2 = st.columns([4, 1], vertical_alignment="center")
-    c1.info(f"⚡ 같은 질문에 {info['minutes']}분 전({info['at']}) 조사한 답을 바로 보여 드려요. "
+    c1.info(f"같은 질문에 {info['minutes']}분 전({info['at']}) 조사한 답을 바로 보여 드려요. "
             "근거·검증 결과는 그때 그대로예요.", icon="⚡")
     c2.button("🔄 새로 조사", key=f"fresh_{key}", on_click=ask_fresh, args=(res.get("question", ""),),
               use_container_width=True)
