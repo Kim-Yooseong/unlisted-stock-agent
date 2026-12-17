@@ -52,7 +52,7 @@ for col, p in zip(cols, PLATFORMS):
     col.markdown(
         f"""
 <a href="{p['url']}" target="_blank" style="text-decoration:none; color:inherit;">
-  <div style="border:1px solid rgba(128,128,128,0.25); border-radius:12px; padding:16px; height:190px;">
+  <div style="border:1px solid rgba(128,128,128,0.25); border-radius:12px; padding:16px; min-height:200px; box-sizing:border-box;">
     <div style="font-size:28px;">{p['icon']}</div>
     <div style="font-weight:600; font-size:17px; margin:4px 0;">{p['name']} ↗</div>
     <span style="background:{p['badge_color']}; color:{p['badge_text']}; font-size:12px;
