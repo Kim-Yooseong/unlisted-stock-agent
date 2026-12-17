@@ -33,7 +33,7 @@ def freshness(checked: str, today: date | None = None) -> dict:
         return {"level": "unknown", "icon": "❔", "label": "확인일 없음", "days": None}
     days = (today - d).days
     if days <= FRESH_DAYS:
-        return {"level": "fresh", "icon": "🟢", "label": f"최신 ({days}일 전 확인)", "days": days}
+        return {"level": "fresh", "icon": "🟢", "label": "최신 (오늘 확인)" if days == 0 else f"최신 ({days}일 전 확인)", "days": days}
     if days <= STALE_DAYS:
         return {"level": "check", "icon": "🟡", "label": f"확인 권장 ({days}일 전 확인)", "days": days}
     return {"level": "stale", "icon": "🔴", "label": f"오래된 정보 ({days}일 전 확인)", "days": days}
