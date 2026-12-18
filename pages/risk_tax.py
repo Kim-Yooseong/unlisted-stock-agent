@@ -35,7 +35,24 @@ with st.container(border=True):
         st.success("좋아요. 투자는 잃어도 괜찮은 돈으로, 한 회사에 몰지 말고 나눠서 하세요.")
     st.page_link("pages/guide.py", label="📚 투자 가이드에서 자세히 보기 →")
 
-faqs = [f for f in load_faq() if f["페이지"] == "risk"]
+# 12/18 첫 실제 사용자 의견(운용사 리서치 1년차): "미시 수치뿐 아니라 금리 등 거시 환경도 종합해서 봐야 한다"
+# → 전망·해석은 하지 않고(추천·전망 금지 원칙), 공식 수치와 확인일, 원문 링크만 보여 줌
+BASE_RATE, BASE_RATE_DECIDED, MARKET_CHECKED = "연 3.25%", "2026-11-26", "2026-12-18"
+with st.container(border=True):
+    st.markdown("#### 🌐 시장 환경 참고 · 해석 없이 공식 수치와 링크만")
+    st.markdown(f"🏦 **한국은행 기준금리 {BASE_RATE}** ({BASE_RATE_DECIDED} 금융통화위원회 결정 · 확인일 {MARKET_CHECKED})")
+    st.caption("금리와 공모주 시장 분위기는 비상장 기업의 투자 유치·상장 일정의 배경이 되는 정보예요. "
+               "이 숫자가 특정 기업에 좋다·나쁘다는 뜻은 아니고, 판단은 직접 하세요. "
+               "기준금리는 금통위 결정 때마다 바뀌니 최신 값은 링크에서 확인하세요.")
+    m1, m2, m3 = st.columns(3)
+    m1.link_button("🏦 한국은행 · 기준금리 추이 ↗",
+                   "https://www.bok.or.kr/portal/singl/baseRate/list.do?dataSeCd=01&menuNo=200643",
+                   use_container_width=True)
+    m2.link_button("📊 38 · 공모주 수요예측 결과 ↗", "https://www.38.co.kr/html/fund/?o=r1", use_container_width=True)
+    m3.link_button("📝 38 · 예비심사 청구·승인 ↗", "https://www.38.co.kr/html/ipo/ipo.htm?key=2",
+                   use_container_width=True)
+
+faqs =[f for f in load_faq() if f["페이지"] == "risk"]
 focus = st.session_state.pop("guide_focus", None)
 
 tab_check, tab_risk, tab_calc, tab_tax = st.tabs(["🚨 권유 자가진단", "⚠️ 위험 요소", "🧮 세금 계산기 (참고용)", "📋 세금 Q&A"])
