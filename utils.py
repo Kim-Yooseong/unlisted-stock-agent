@@ -282,7 +282,7 @@ def watch_recent(days: int = WATCH_DAYS) -> tuple[list[dict], str]:
         try:
             run = db.last_run()
             if run:
-                return db.recent_for(list(codes), days), f"🔵 DART 수집 데이터 ({kst_label(run['finished_at'])} 수집, 1시간마다 갱신)"
+                return db.recent_for(list(codes), days), f"🔵 DART 수집 데이터 ({kst_label(run['finished_at'])} 수집 · 수집기가 켜져 있을 때 1시간마다 갱신)"
             note = " · DB 연결됨, 아직 수집 기록 없음"
         except Exception as e:
             note = f" · DB 조회 실패: {str(e)[:120]}"

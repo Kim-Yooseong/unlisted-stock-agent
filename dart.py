@@ -497,7 +497,7 @@ def source_label(src: dict) -> str:
         return f"🟡 저장된 DART 데이터 ({src.get('created', '')} 기준) · 실시간 연결이 안 돼 대체했어요"
     if src.get("type") == "db":
         return (f"🔵 DART 수집 데이터 ({src.get('collected', '')} 수집) · 한국 수집기가 DART에서 받아 DB에 적재한 데이터예요"
-                " (1시간마다 갱신)")
+                " (수집기가 켜져 있을 때 1시간마다 갱신)")
     return "🟢 DART 실시간 조회"
 
 
